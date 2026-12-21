@@ -14,6 +14,10 @@ import tempfile
 import unittest
 import zlib
 from unittest import mock
+try:
+    import pwd
+except ImportError:
+    pwd = None  # type: ignore[assignment]
 
 sys.dont_write_bytecode = True
 
@@ -574,6 +578,170 @@ class TestSvgStage(unittest.TestCase):
         )
         self.assertEqual(bad_cli.returncode, 64)
         self.assertEqual(json.loads(bad_cli.stdout.decode("utf-8"))["error_code"], "USAGE_ERROR")
+
+
+def _has_appuser() -> bool:
+    if pwd is None or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return False
+    try:
+        pwd.getpwnam("appuser")
+        return True
+    except KeyError:
+        return False
+
+
+class TestStageNonRootAndPlatformGated(unittest.TestCase):
+    @unittest.skipUnless(_has_appuser(), "Requires root container with unprivileged 'appuser' to test native EACCES")
+    def test_nonroot_os_permission_failures_and_compensating_rollback_new04(self) -> None:
+        pw = pwd.getpwnam("appuser")
+        tmp = tempfile.mkdtemp(prefix="iconography-nr-stage-")
+        os.chmod(tmp, 0o755)
+        ws = os.path.join(tmp, "ws")
+        ro_tgt_parent = os.path.join(ws, "ro_sub")
+        ro_stg = os.path.join(tmp, "ro_stg")
+        ro_cstg = os.path.join(tmp, "ro_cstg")
+        ro_pre = os.path.join(tmp, "ro_pre")
+        ro_post = os.path.join(tmp, "ro_post")
+        stg_mid = os.path.join(tmp, "stg_mid")
+
+        def _drop() -> None:
+            os.setgid(pw.pw_gid)
+            os.setuid(pw.pw_uid)
+
+        def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_stage.py")] + args,
+                capture_output=True,
+                text=True,
+                preexec_fn=_drop,
+                check=False,
+            )
+
+        try:
+            for d in (ws, ro_tgt_parent, ro_stg, ro_cstg, ro_pre, ro_post, stg_mid):
+                os.makedirs(d, exist_ok=True)
+                os.chown(d, pw.pw_uid, pw.pw_gid)
+
+            plan = os.path.join(tmp, "plan.json")
+            bad_plan = os.path.join(tmp, "bad_plan.json")
+            post_plan = os.path.join(tmp, "post_plan.json")
+            mid_plan = os.path.join(tmp, "mid_plan.json")
+            exist_file = os.path.join(ws, "exist.svg")
+            with open(exist_file, "w", encoding="utf-8") as f:
+                f.write(VALID_SVG)
+            orig_sha = hashlib.sha256(VALID_SVG.encode("utf-8")).hexdigest()
+
+            with open(plan, "w", encoding="utf-8") as f:
+                json.dump({"items": [{"item_id": "i1", "target_rel_path": "t.svg", "candidate_bytes": VALID_SVG}]}, f)
+            with open(bad_plan, "w", encoding="utf-8") as f:
+                json.dump({"items": [{"item_id": "b1", "target_rel_path": "b.svg", "candidate_bytes": BAD_SVG}]}, f)
+            with open(post_plan, "w", encoding="utf-8") as f:
+                json.dump({"items": [{"item_id": "p1", "target_rel_path": "post_tgt.svg", "candidate_bytes": VALID_SVG}]}, f)
+            with open(mid_plan, "w", encoding="utf-8") as f:
+                json.dump({"items": [
+                    {"item_id": "m1", "target_rel_path": "exist.svg", "candidate_bytes": VALID_SVG_2, "overwrite_authorized": True, "expected_sha256": orig_sha},
+                    {"item_id": "m2", "target_rel_path": "ro_sub/fail.svg", "candidate_bytes": VALID_SVG},
+                ]}, f)
+            for p in (plan, bad_plan, post_plan, mid_plan, exist_file):
+                os.chown(p, pw.pw_uid, pw.pw_gid)
+
+            # 1. Unwritable --staging-dir during stage-validate -> exit 5 IO_COMMIT_ABORTED
+            os.chmod(ro_stg, 0o555)
+            r_sv = _run(["stage-validate", "--staging-dir", ro_stg, "--workspace-root", ws, "--manifest", plan, "--json"])
+            self.assertEqual(r_sv.returncode, 5)
+            self.assertEqual(r_sv.stderr.strip(), "")
+            self.assertEqual(json.loads(r_sv.stdout)["error_code"], "IO_COMMIT_ABORTED")
+
+            # 2. Unwritable --staging-dir during cleanup-stage -> exit 5 IO_COMMIT_ABORTED
+            self.assertEqual(_run(["stage-validate", "--staging-dir", ro_cstg, "--workspace-root", ws, "--manifest", plan, "--json"]).returncode, 0)
+            os.chmod(ro_cstg, 0o555)
+            r_cs = _run(["cleanup-stage", "--staging-dir", ro_cstg, "--workspace-root", ws, "--json"])
+            self.assertEqual(r_cs.returncode, 5)
+            self.assertEqual(r_cs.stderr.strip(), "")
+            self.assertEqual(json.loads(r_cs.stdout)["error_code"], "IO_COMMIT_ABORTED")
+
+            # 3. Pre-commit ledger write failure -> exit 5 IO_COMMIT_ABORTED
+            self.assertEqual(_run(["stage-validate", "--staging-dir", ro_pre, "--workspace-root", ws, "--manifest", bad_plan, "--json"]).returncode, 2)
+            os.chmod(ro_pre, 0o555)
+            r_pre = _run(["commit", "--staging-dir", ro_pre, "--workspace-root", ws, "--policy", "atomic-all", "--json"])
+            self.assertEqual(r_pre.returncode, 5)
+            self.assertEqual(json.loads(r_pre.stdout)["error_code"], "IO_COMMIT_ABORTED")
+
+            # 4. Mid-commit target parent EACCES -> exit 5 + rollback restores exist.svg SHA-256
+            self.assertEqual(_run([
+                "stage-validate", "--staging-dir", stg_mid, "--workspace-root", ws,
+                "--manifest", mid_plan, "--edit-mode", "edit", "--allow-overwrite", "--json",
+            ]).returncode, 0)
+            os.chmod(ro_tgt_parent, 0o555)
+            r_mid = _run([
+                "commit", "--staging-dir", stg_mid, "--workspace-root", ws,
+                "--policy", "atomic-all", "--authorized-overwrite-targets", "exist.svg", "--json",
+            ])
+            self.assertEqual(r_mid.returncode, 5)
+            j_mid = json.loads(r_mid.stdout)
+            self.assertEqual(j_mid["error_code"], "IO_COMMIT_ABORTED")
+            self.assertTrue(j_mid["compensating_rollback_attempted"])
+            self.assertFalse(j_mid["rollback_incomplete"])
+            self.assertEqual([le["disk_state"] for le in j_mid["ledger"]], ["STAGED_ROLLED_BACK", "IO_ABORTED"])
+            with open(exist_file, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), orig_sha)
+
+            # 5. Post-commit ledger EACCES -> exit 5 + rollback removes committed post_tgt.svg
+            self.assertEqual(_run(["stage-validate", "--staging-dir", ro_post, "--workspace-root", ws, "--manifest", post_plan, "--json"]).returncode, 0)
+            os.chmod(ro_post, 0o555)
+            r_post = _run(["commit", "--staging-dir", ro_post, "--workspace-root", ws, "--policy", "atomic-all", "--json"])
+            self.assertEqual(r_post.returncode, 5)
+            j_post = json.loads(r_post.stdout)
+            self.assertEqual(j_post["error_code"], "IO_COMMIT_ABORTED")
+            self.assertTrue(j_post["compensating_rollback_attempted"])
+            self.assertEqual([le["disk_state"] for le in j_post["ledger"]], ["STAGED_ROLLED_BACK"])
+            self.assertFalse(os.path.exists(os.path.join(ws, "post_tgt.svg")))
+        finally:
+            for d in (ro_tgt_parent, ro_stg, ro_cstg, ro_pre, ro_post):
+                if os.path.exists(d):
+                    os.chmod(d, 0o755)
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @unittest.skipUnless(os.name == "nt", "Requires native Windows NTFS junction & reserved-name filesystem")
+    def test_native_windows_stage_reserved_and_junction_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as st, tempfile.TemporaryDirectory() as outside:
+            junc = os.path.join(outside, "junc_stage")
+            proc = subprocess.run(["cmd", "/c", "mklink", "/J", junc, st], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            res = svg_stage.stage_validate(
+                {"items": [{"item_id": "w1", "target_rel_path": "ok.svg", "candidate_bytes": VALID_SVG}]},
+                workspace_root=ws,
+                staging_dir=junc,
+            )
+            self.assertEqual(res["exit_code"], 3)
+            self.assertEqual(res["error_code"], "PATH_VIOLATION")
+
+            res_con = svg_stage.stage_validate(
+                {"items": [{"item_id": "w2", "target_rel_path": "COM1.svg", "candidate_bytes": VALID_SVG}]},
+                workspace_root=ws,
+                staging_dir=st,
+            )
+            self.assertEqual(res_con["exit_code"], 3)
+            self.assertEqual(res_con["error_code"], "PATH_VIOLATION")
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires native macOS /var -> /private/var APFS host")
+    def test_native_macos_stage_canonicalization_and_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as ws:
+            st = tempfile.mkdtemp(prefix="iconography-mac-stage-")
+            try:
+                sv = svg_stage.stage_validate(
+                    {"items": [{"item_id": "m1", "target_rel_path": "mac.svg", "candidate_bytes": VALID_SVG}]},
+                    workspace_root=ws,
+                    staging_dir=st,
+                )
+                self.assertEqual(sv["exit_code"], 0)
+                cm = svg_stage.commit_stage(st, workspace_root=ws, policy="atomic-all")
+                self.assertEqual(cm["exit_code"], 0)
+                cl = svg_stage.cleanup_stage(st, workspace_root=ws)
+                self.assertEqual(cl["exit_code"], 0)
+            finally:
+                if os.path.exists(st):
+                    shutil.rmtree(st, ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,10 @@ import sys
 import tempfile
 import unittest
 import zlib
+try:
+    import pwd
+except ImportError:
+    pwd = None  # type: ignore[assignment]
 
 sys.dont_write_bytecode = True
 
@@ -263,6 +267,94 @@ class TestPreviewSanitize(unittest.TestCase):
         self.assertEqual(bad_cli.returncode, 64)
         err_payload = json.loads(bad_cli.stdout.decode("utf-8"))
         self.assertEqual(err_payload["error_code"], "USAGE_ERROR")
+
+    def test_reserved_device_stem_prefixed_and_reaudited_new03(self) -> None:
+        clean = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="8" height="8"/></svg>'
+        res = sps.sanitize_preview_bytes(clean, source_label="CON.svg")
+        try:
+            self.assertEqual(res["exit_code"], 0)
+            out_name = os.path.basename(res["sanitized_preview_path"])
+            self.assertTrue(out_name.startswith("svg-CON."), msg=f"Unexpected output name: {out_name}")
+            re_a = svg_audit.audit_svg_file(res["sanitized_preview_path"], mode="audit")
+            self.assertEqual(re_a["exit_code"], 0)
+            self.assertEqual(re_a["asset_audit_verdict"], "CLEAN")
+        finally:
+            if res.get("ephemeral_out_dir"):
+                sps.cleanup_preview_dir(res["ephemeral_out_dir"])
+
+
+def _has_appuser() -> bool:
+    if pwd is None or not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return False
+    try:
+        pwd.getpwnam("appuser")
+        return True
+    except KeyError:
+        return False
+
+
+class TestPreviewNonRootIOErrors(unittest.TestCase):
+    @unittest.skipUnless(_has_appuser(), "Requires root container with unprivileged 'appuser' to test native EACCES")
+    def test_nonroot_unwritable_outdir_and_cleanup_return_structured_json_new04(self) -> None:
+        pw = pwd.getpwnam("appuser")
+        tmp = tempfile.mkdtemp(prefix="iconography-nr-prev-")
+        os.chmod(tmp, 0o755)
+        ro_out = os.path.join(tmp, "ro_out")
+        ro_clean = os.path.join(tmp, "ro_clean")
+        clean = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
+
+        def _drop() -> None:
+            os.setgid(pw.pw_gid)
+            os.setuid(pw.pw_uid)
+
+        try:
+            os.makedirs(ro_out)
+            os.makedirs(ro_clean)
+            os.chown(ro_out, pw.pw_uid, pw.pw_gid)
+            os.chown(ro_clean, pw.pw_uid, pw.pw_gid)
+            os.chmod(ro_out, 0o555)
+
+            p_out = subprocess.run(
+                [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "sanitize-preview", "--stdin", "--out-dir", ro_out, "--json"],
+                input=clean,
+                capture_output=True,
+                text=True,
+                preexec_fn=_drop,
+                check=False,
+            )
+            self.assertEqual(p_out.returncode, 5)
+            self.assertEqual(p_out.stderr.strip(), "")
+            j_out = json.loads(p_out.stdout)
+            self.assertEqual(j_out["status"], "FAILED_VERIFICATION")
+            self.assertEqual(j_out["error_code"], "IO_COMMIT_ABORTED")
+
+            p_prep = subprocess.run(
+                [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "sanitize-preview", "--stdin", "--out-dir", ro_clean, "--json"],
+                input=clean,
+                capture_output=True,
+                text=True,
+                preexec_fn=_drop,
+                check=False,
+            )
+            self.assertEqual(p_prep.returncode, 0)
+            os.chmod(ro_clean, 0o555)
+            p_cl = subprocess.run(
+                [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "cleanup", ro_clean, "--json"],
+                capture_output=True,
+                text=True,
+                preexec_fn=_drop,
+                check=False,
+            )
+            self.assertEqual(p_cl.returncode, 5)
+            self.assertEqual(p_cl.stderr.strip(), "")
+            j_cl = json.loads(p_cl.stdout)
+            self.assertEqual(j_cl["status"], "FAILED_VERIFICATION")
+            self.assertEqual(j_cl["error_code"], "IO_COMMIT_ABORTED")
+        finally:
+            for d in (ro_out, ro_clean):
+                if os.path.exists(d):
+                    os.chmod(d, 0o755)
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

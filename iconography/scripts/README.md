@@ -47,7 +47,7 @@ print({
 | `2` | Findings / Hazards / Failed Verification | Structural defects, `XML_SYNTAX_ERROR`, `SAFE-05` active hazards (including hostile SMIL/CSS/`xml:base`), `<image>`/`data:`/CDATA in `create\|vary\|batch`, out-of-scope `diff` mutations, zero-item `commit-valid-with-ledger` defect halt |
 | `3` | Blocked Precondition (`BLOCKED_PRECONDITION`) | `DTD_FORBIDDEN`, `TYPE_MISMATCH`, `RESOURCE_LIMIT_EXCEEDED`, `CIRCULAR_REFERENCE`, `PATH_VIOLATION`, `HASH_MISMATCH`, `AUTHORIZATION_REQUIRED`, `PREVIEW_BLOCKED_UNSAFE`, `atomic-all` preflight halt |
 | `4` | Completed Partial (`COMPLETED_PARTIAL`) | `svg_stage.py commit --policy commit-valid-with-ledger --confirm-partial-commit` committed `>= 1` valid item alongside skipped/failed items |
-| `5` | I/O Commit Aborted (`FAILED_VERIFICATION`) | Mid-commit or ledger-write `OSError` triggered compensating rollback (`IO_COMMIT_ABORTED` or `IO_ROLLBACK_FAILED`) |
+| `5` | I/O Commit Aborted (`FAILED_VERIFICATION`) | Filesystem write/cleanup `OSError`/`PermissionError` during `svg_stage.py` (`stage-validate`, `commit` mid-commit/ledger write, `cleanup-stage`) or `svg_preview_sanitize.py` (`sanitize-preview`, `cleanup`), triggering compensating rollback on commit (`IO_COMMIT_ABORTED` or `IO_ROLLBACK_FAILED`) |
 | `64` | CLI Usage Error (`USAGE_ERROR`) | Missing required flags, missing arguments, or invalid argument choices (emits structured JSON `error_code: "USAGE_ERROR"` when `--json` is passed) |
 
 - `asset_audit_verdict` is strictly one of: `CLEAN`, `DEFECTS_FOUND`, `HAZARD_DETECTED`, `DEFECTS_AND_HAZARDS`, or `null` (pre-audit halts where `exit_code == 3`).
@@ -95,7 +95,7 @@ Key JSON envelope fields (`check` / multi-file):
 
 ### 2. `svg_preview_sanitize.py`
 
-Produces an isolated, unique per-invocation sanitized copy (`<slug>.<pid>-<hex6>.sanitized-preview.svg`) strictly inside a dedicated OS temp subdirectory (never overlapping `--workspace-root`, never mutating the source SVG, and never clobbering or deleting pre-existing files on failure).
+Produces an isolated, unique per-invocation sanitized copy (`<slug>.<pid>-<hex6>.sanitized-preview.svg`, prefixing `svg-` when the derived stem matches a Windows reserved device name) strictly inside a dedicated OS temp subdirectory (never overlapping `--workspace-root`, never mutating the source SVG, and never clobbering or deleting pre-existing files on failure).
 
 Strips `<script>`, `<foreignObject>`, active elements, event handlers, SMIL elements (including `<discard>`), comments, PIs, CDATA wrappers, external/workspace sprite refs, CSS comments/escapes/`@import`/`@namespace`/`@font-face`/`cursor`/external `url()`, deduplicates `href`+`xlink:href`, preserves logical mixed-content node order (`<text>A<tspan>B</tspan>C</text>`), preserves verified benign `data:image/{png,jpeg,webp}` rasters, structurally promotes `xmlns:xlink="http://www.w3.org/1999/xlink"`, writes to disk only after strict `mode="audit"` re-audit passes `CLEAN`, and wraps pre-sanitize or re-audit blocks into `PREVIEW_BLOCKED_UNSAFE` (`exit=3`) with `cause_code`.
 
@@ -191,8 +191,9 @@ Canonical `commit` `OUT-03` ledger keys & disk-state tokens:
 - **No dynamic evaluation or network access:** Scripts never execute embedded JS, CSS expressions, shell commands from SVG content, or network fetches.
 - **Static analysis scope:** Layer B does not perform pixel rasterization, cross-browser layout comparison, font-shaping verification, or animated SMIL playback verification. Always check `checks_skipped[]`.
 - **Platform validation boundaries:**
-  - **Linux native:** Verified live on Linux x86_64 (`Python 3.11.2`, `Expat 2.5.0`) including POSIX symlinks, real filesystem containment, CLI subprocesses, and XML/CSS/SMIL parsing.
-  - **Mocked conditions:** Windows NTFS junctions/reparse points (`os.path.isjunction` / `st_file_attributes`) and mid-commit/rollback disk `OSError` failures are validated via `unittest.mock.patch` (container runs as Linux `uid=0`, where `chmod` read-only does not block writes). Native execution on Windows and macOS hosts was not performed in this container.
+  - **Linux native (root & unprivileged `uid=1000`):** Verified live on Linux x86_64 (`Python 3.11.2`, `Expat 2.5.0`) including POSIX symlinks, real filesystem containment, CLI subprocesses, XML/CSS/SMIL parsing, and real unprivileged `uid=1000` `PermissionError` failures (unwritable `--out-dir`, preview cleanup, `--staging-dir`, `cleanup-stage`, pre-commit ledger write, mid-commit target parent with compensating rollback, and post-commit ledger write with compensating rollback).
+  - **Mocked conditions:** Windows NTFS junctions/reparse points (`os.path.isjunction` / `st_file_attributes`) and mid-rollback secondary `OSError` (`IO_ROLLBACK_FAILED`) are validated via `unittest.mock.patch`.
+  - **Native Windows & macOS:** Platform-gated tests (`@unittest.skipUnless(os.name == "nt", ...)` and `@unittest.skipUnless(sys.platform == "darwin", ...)`) are included in `tests/` and skip cleanly on Linux. Live execution on native Windows and macOS hosts was not performed in this Linux container.
 - **Multi-file commit atomicity:** Each file swap uses same-directory temp write + `fsync` + `os.replace()`. Multi-file batches rely on preflight halt and backward compensating rollback, not an OS-level multi-file filesystem transaction.
 
 ## Optional External Renderer Smoke & Companion Export Recipes (`SAFE-03` / `PORT-03`)
@@ -201,8 +202,10 @@ External rasterizers (`resvg`, `rsvg-convert`, `inkscape`, headless Chromium) ar
 
 ## Running the Test Suite
 
-Run all synthetic-cleanroom unit, security, regression, and CLI contract tests without creating bytecode caches:
+Run all synthetic-cleanroom unit, security, regression, non-root permission-failure, and CLI contract tests without creating bytecode caches:
 
 ```bash
 python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v
 ```
+
+On Linux x86_64 with `appuser` (`uid=1000`), `50` tests execute and pass natively/mocked, while `4` platform-gated native Windows/macOS tests skip cleanly (`54` total collected).

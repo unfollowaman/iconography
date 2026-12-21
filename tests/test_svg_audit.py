@@ -266,7 +266,24 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
         start_c, mid_c, end_c, _segs = svg_audit.count_path_vertices(f"M {pts}")
         self.assertEqual((start_c, mid_c, end_c), (1, 98, 1))
         res = svg_audit.audit_svg_bytes(svg)
-        self.assertIn(res["exit_code"], (0, 2))
+        self.assertEqual(res["exit_code"], 0)
+        self.assertGreaterEqual(res["ast_summary"]["expanded_elements_estimate"], 200)
+
+        # Amplification bomb via implicit-L polyline vertices + style marker binding must abort
+        pts_bomb = " ".join(f"{i} {i % 2}" for i in range(600))
+        bomb_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10">'
+            '<style>.amp { marker-mid: url(#m1); } .amp2 { marker-mid: url(#m2); }</style>'
+            '<defs>'
+            '<marker id="m1"><path class="amp2" d="M ' + " ".join(f"{i} 1" for i in range(120)) + '"/></marker>'
+            '<marker id="m2"><rect width="1" height="1"/></marker>'
+            '</defs>'
+            f'<path class="amp" d="M {pts_bomb}"/>'
+            '</svg>'
+        ).encode("utf-8")
+        bomb_res = svg_audit.audit_svg_bytes(bomb_svg)
+        self.assertEqual(bomb_res["exit_code"], 3)
+        self.assertEqual(bomb_res["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
     def test_cycle_and_unexpanded_ast_on_cycle_par01(self) -> None:
         cyc = (
@@ -356,6 +373,25 @@ class TestSecurityHazardsAndCDATA(unittest.TestCase):
         r3 = svg_audit.audit_svg_bytes(style_attr_on_style, mode="audit")
         self.assertEqual(r3["exit_code"], 2)
         self.assertTrue(len(r3["hazards"]) >= 1)
+
+        # NEW-01: Split consecutive CDATA sections inside <style> must be scanned combined
+        split_cdata = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style><![CDATA[@imp]]><![CDATA[ort "https://evil.invalid/a.css";]]></style></svg>'
+        )
+        r4 = svg_audit.audit_svg_bytes(split_cdata, mode="audit")
+        self.assertEqual(r4["exit_code"], 2)
+        self.assertEqual(r4["asset_audit_verdict"], "HAZARD_DETECTED")
+        self.assertTrue(any(h["vector"] == "css-import" for h in r4["hazards"]))
+
+        # NEW-02: @font-face at start of <style> or style="" (without preceding word char) must be blocked
+        font_face_svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style>@font-face { font-family: EvilFont; src: local("Arial"); }</style></svg>'
+        )
+        r5 = svg_audit.audit_svg_bytes(font_face_svg, mode="audit")
+        self.assertEqual(r5["exit_code"], 2)
+        self.assertTrue(any(h["vector"] == "css-font-face" for h in r5["hazards"]))
 
     def test_smil_aliased_prefix_schemes_discard_and_xml_base_high01(self) -> None:
         aliased_xlink = (
@@ -516,6 +552,29 @@ class TestPathContainmentAndMockedWindows(unittest.TestCase):
         fake_stat = mock.MagicMock(st_mode=0o100644, st_file_attributes=0x0400)
         with mock.patch("os.lstat", return_value=fake_stat):
             self.assertTrue(svg_audit.is_reparse_or_symlink("/tmp/fake_junction"))
+
+    @unittest.skipUnless(os.name == "nt", "Requires native Windows NTFS junction & reserved-name filesystem")
+    def test_native_windows_junction_and_reserved_name(self) -> None:
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as outside:
+            with open(os.path.join(outside, "target.svg"), "wb") as f:
+                f.write(CLEAN_SVG)
+            junc = os.path.join(ws, "junc_dir")
+            proc = subprocess.run(["cmd", "/c", "mklink", "/J", junc, outside], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            self.assertTrue(svg_audit.is_reparse_or_symlink(junc))
+            res = svg_audit.audit_svg_file(os.path.join(junc, "target.svg"), workspace_root=ws)
+            self.assertEqual(res["exit_code"], 3)
+            self.assertEqual(res["error_code"], "PATH_VIOLATION")
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires native macOS /var -> /private/var APFS host")
+    def test_native_macos_var_symlink_canonicalization(self) -> None:
+        with tempfile.TemporaryDirectory() as ws:
+            p = os.path.join(ws, "mac.svg")
+            with open(p, "wb") as f:
+                f.write(CLEAN_SVG)
+            res = svg_audit.audit_svg_file(p, workspace_root=ws)
+            self.assertEqual(res["exit_code"], 0)
+            self.assertEqual(res["asset_audit_verdict"], "CLEAN")
 
 
 class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):

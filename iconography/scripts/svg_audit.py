@@ -1834,7 +1834,7 @@ def _scan_css_hazards(
             if msg not in checked_messages:
                 checked_messages.add(msg)
                 hits.append(("css-image-set", msg, line, col))
-        if re.search(r"\b@font-face\b", candidate, flags=re.IGNORECASE):
+        if re.search(r"@font-face\b", candidate, flags=re.IGNORECASE):
             msg = f"CSS @font-face rule forbidden in {context_label}."
             if msg not in checked_messages:
                 checked_messages.add(msg)
@@ -2854,7 +2854,7 @@ def _scan_doc_security_hazards(
                     "External sprite reference is not allowed in standalone newly authored output.",
                 ))
 
-        # 6. CSS hazards in <style> element text (non-CDATA & mixed CDATA boundaries), inline style="", and pres attrs
+        # 6. CSS hazards in <style> element text (non-CDATA, split CDATA & mixed CDATA boundaries), inline style="", and pres attrs
         if tag == "style":
             seen_style_msgs: Set[str] = set()
             non_cdata_css = "".join(node.non_cdata_text_parts)
@@ -2868,7 +2868,7 @@ def _scan_doc_security_hazards(
                     if msg not in seen_style_msgs:
                         seen_style_msgs.add(msg)
                         _add_hz("SAFE-05", vec, target, hl, hc, msg)
-            if node.cdata_parts and non_cdata_css.strip():
+            if (node.cdata_parts and non_cdata_css.strip()) or len(node.cdata_parts) >= 2:
                 combined_css = "".join(node.text_parts)
                 for vec, msg, hl, hc in _scan_css_hazards(
                     combined_css, "<style>", node.line, node.column,
@@ -2876,6 +2876,7 @@ def _scan_doc_security_hazards(
                     effective_base=eff_base,
                     data_uri_hits=css_data_hits,
                 ):
+                    stats["has_unsafe_cdata"] = True
                     if msg not in seen_style_msgs:
                         seen_style_msgs.add(msg)
                         _add_hz("SAFE-05", vec, target, hl, hc, msg)

@@ -76,7 +76,10 @@ def _slug_from_label(source_label: str) -> str:
     base = os.path.basename(source_label or "preview")
     stem = os.path.splitext(base)[0]
     slug = re.sub(r"[^A-Za-z0-9_-]", "-", stem).strip("-_")
-    return (slug[:32] or "preview")
+    slug = slug[:32] or "preview"
+    if slug.split(".", 1)[0].upper() in svg_audit.WIN_RESERVED_NAMES:
+        slug = f"svg-{slug}"[:32]
+    return slug
 
 
 def _validate_ephemeral_out_dir(
@@ -599,6 +602,35 @@ def sanitize_preview_bytes(
         if created_dir and ephemeral_dir and os.path.isdir(ephemeral_dir):
             shutil.rmtree(ephemeral_dir, ignore_errors=True)
         return _blocked_preview_envelope(exc, source_label, input_sha)
+    except OSError as exc:
+        if created_preview_file and preview_path and os.path.exists(preview_path):
+            try:
+                os.unlink(preview_path)
+            except OSError:
+                pass
+        if created_dir and ephemeral_dir and os.path.isdir(ephemeral_dir):
+            shutil.rmtree(ephemeral_dir, ignore_errors=True)
+        return {
+            "schema_version": svg_audit.SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "subcommand": "sanitize-preview",
+            "status": "FAILED_VERIFICATION",
+            "error_code": "IO_COMMIT_ABORTED",
+            "cause_code": "IO_COMMIT_ABORTED",
+            "exit_code": svg_audit.EXIT_IO_FAILED,
+            "source_file": source_label,
+            "input_sha256": input_sha,
+            "sanitized_preview_path": None,
+            "sanitized_sha256": None,
+            "ephemeral_out_dir": None,
+            "caveat": "sanitized-copy",
+            "re_audit_verdict": None,
+            "re_audit_outcome": "FAILED_VERIFICATION",
+            "stripped_vectors": [],
+            "preserved_raster_images": 0,
+            "source_mutated": False,
+            "message": f"Filesystem I/O error during preview sanitization: {exc}",
+        }
 
 
 def cleanup_preview_dir(temp_dir: str, workspace_root: Optional[str] = None) -> Dict[str, Any]:
@@ -645,6 +677,17 @@ def cleanup_preview_dir(temp_dir: str, workspace_root: Optional[str] = None) -> 
             "exit_code": svg_audit.EXIT_BLOCKED,
             "removed_dir": None,
             "message": exc.message,
+        }
+    except OSError as exc:
+        return {
+            "schema_version": svg_audit.SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "subcommand": "cleanup",
+            "status": "FAILED_VERIFICATION",
+            "error_code": "IO_COMMIT_ABORTED",
+            "exit_code": svg_audit.EXIT_IO_FAILED,
+            "removed_dir": None,
+            "message": f"Filesystem I/O error removing preview directory: {exc}",
         }
 
 

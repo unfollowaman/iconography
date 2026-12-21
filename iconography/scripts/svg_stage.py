@@ -547,6 +547,12 @@ def stage_validate(
         assert ws_real is not None
     except svg_audit.AuditAbort as exc:
         return _blocked_sv(exc.error_code, exc.message)
+    except OSError as exc:
+        return {
+            **_blocked_sv("IO_COMMIT_ABORTED", f"Filesystem I/O error preparing staging directory: {exc}"),
+            "status": "FAILED_VERIFICATION",
+            "exit_code": svg_audit.EXIT_IO_FAILED,
+        }
 
     seen_ids: Set[str] = set()
     seen_targets: Set[str] = set()
@@ -794,6 +800,17 @@ def stage_validate(
                 "error_code": item_error_code,
                 "message": err_msg,
             })
+        except OSError as exc:
+            _cleanup_on_fatal()
+            return {
+                **_blocked_sv("IO_COMMIT_ABORTED", f"Filesystem I/O error writing staged item '{item_id}': {exc}", real_stage),
+                "status": "FAILED_VERIFICATION",
+                "exit_code": svg_audit.EXIT_IO_FAILED,
+                "total_count": len(items_raw),
+                "blocked_count": len(items_raw),
+                "ledger": receipt_items,
+                "items": receipt_items,
+            }
         except svg_audit.AuditAbort as exc:
             blocked_count += 1
             precondition_codes.append(exc.error_code)
@@ -1358,6 +1375,17 @@ def cleanup_stage(
             "exit_code": svg_audit.EXIT_BLOCKED,
             "removed_dir": None,
             "message": exc.message,
+        }
+    except OSError as exc:
+        return {
+            "schema_version": svg_audit.SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "subcommand": "cleanup-stage",
+            "status": "FAILED_VERIFICATION",
+            "error_code": "IO_COMMIT_ABORTED",
+            "exit_code": svg_audit.EXIT_IO_FAILED,
+            "removed_dir": None,
+            "message": f"Filesystem I/O error removing staging directory: {exc}",
         }
 
 
