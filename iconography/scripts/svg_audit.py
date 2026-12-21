@@ -118,38 +118,33 @@ BINARY_SIGNATURES: Tuple[Tuple[bytes, str], ...] = (
     (b"\x7fELF", "ELF binary"),
 )
 
-# Closed allowlist of entity-free W3C SVG DOCTYPE literals (for explicit opt-in strip only)
+# Closed allowlist of entity-free W3C SVG DOCTYPE literals (case-sensitive XML 1.0 grammar)
 W3C_SVG_DOCTYPE_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(
         r'^<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+'
-        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>',
-        re.IGNORECASE,
+        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>'
     ),
     re.compile(
         r'^<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1 Basic//EN"\s+'
-        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11-basic\.dtd"\s*>',
-        re.IGNORECASE,
+        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11-basic\.dtd"\s*>'
     ),
     re.compile(
         r'^<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1 Tiny//EN"\s+'
-        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11-tiny\.dtd"\s*>',
-        re.IGNORECASE,
+        r'"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11-tiny\.dtd"\s*>'
     ),
     re.compile(
         r'^<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.0//EN"\s+'
-        r'"http://www\.w3\.org/TR/2001/REC-SVG-20010904/DTD/svg10\.dtd"\s*>',
-        re.IGNORECASE,
+        r'"http://www\.w3\.org/TR/2001/REC-SVG-20010904/DTD/svg10\.dtd"\s*>'
     ),
     re.compile(
         r'^<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+'
-        r'"https://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>',
-        re.IGNORECASE,
+        r'"https://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>'
     ),
 )
 
 # Active/SMIL/dangerous element classifications
 SMIL_ELEMENTS = frozenset({
-    "animate", "animatetransform", "animatemotion", "animatecolor", "set", "mpath",
+    "animate", "animatetransform", "animatemotion", "animatecolor", "set", "mpath", "discard",
 })
 DANGEROUS_ELEMENTS = frozenset({
     "script", "foreignobject", "handler", "listener", "iframe", "object", "embed",
@@ -291,10 +286,13 @@ class ASTNode:
     parent: Optional[int] = None
     children: List[int] = field(default_factory=list)
     text_parts: List[str] = field(default_factory=list)
+    non_cdata_text_parts: List[str] = field(default_factory=list)
+    content_parts: List[Tuple[str, Any]] = field(default_factory=list)
     cdata_parts: List[Tuple[str, int, int]] = field(default_factory=list)
     has_xlink_attr: bool = False
     xlink_href: Optional[str] = None
     plain_href: Optional[str] = None
+    xml_base: Optional[str] = None
 
 
 @dataclass
@@ -331,7 +329,7 @@ def resolve_baseline(baseline: str, profile: str) -> str:
 def make_finding(
     fid: str,
     severity: str,
-    layer: str,
+    layer: int,
     rule_id: str,
     code: str,
     error_code: Optional[str],
@@ -341,12 +339,12 @@ def make_finding(
     column: Optional[int],
     message: str,
     *,
-    rendering_risk_flag: Optional[str] = None,
+    rendering_risk_flag: bool = False,
 ) -> Dict[str, Any]:
     return {
         "id": fid,
         "severity": severity,
-        "layer": layer,
+        "layer": int(layer),
         "rule_id": rule_id,
         "code": code,
         "error_code": error_code,
@@ -355,7 +353,7 @@ def make_finding(
         "line": line,
         "column": column,
         "message": message,
-        "rendering_risk_flag": rendering_risk_flag,
+        "rendering_risk_flag": bool(rendering_risk_flag),
     }
 
 
@@ -399,7 +397,7 @@ def build_base_envelope(
     file_label: str = "",
     input_sha256: Optional[str] = None,
     dtd_stripped: bool = False,
-    encoding: Optional[str] = None,
+    encoding: Optional[Dict[str, Any]] = None,
     context: Optional[Dict[str, Any]] = None,
     ast_summary: Optional[Dict[str, Any]] = None,
     unexpanded_ast_only: bool = False,
@@ -631,21 +629,18 @@ def check_extension_allowed(
     *,
     allowed_exts: Optional[Set[str]] = None,
 ) -> str:
-    """Validate filename extension against allowed extension set (default {'.svg'})."""
+    """Validate filename extension strictly against allowed extension set (default {'.svg'})."""
     allowed = {e.lower() for e in (allowed_exts or {".svg"})}
-    lower = path_or_label.lower()
-    _, ext = os.path.splitext(lower)
+    base = os.path.basename(path_or_label.strip())
+    lower_base = base.lower()
+    _stem, ext = os.path.splitext(lower_base)
     if ext in allowed:
         return ext.lstrip(".")
-    if ext in FORBIDDEN_NON_SVG_EXTS or (ext and ext not in allowed):
-        raise AuditAbort(
-            "TYPE_MISMATCH",
-            f"Unsupported or disallowed file extension '{ext}' for '{path_or_label}'.",
-            target=path_or_label,
-        )
-    if not ext:
-        return "svg"
-    return ext.lstrip(".")
+    raise AuditAbort(
+        "TYPE_MISMATCH",
+        f"Unsupported, disallowed, or missing file extension ('{ext or 'none'}') for '{path_or_label}'.",
+        target=path_or_label,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -861,10 +856,18 @@ def sniff_and_decode_svg(
 
 
 def normalize_utf16_xml_decl(text: str, encoding: str) -> str:
-    """When feeding UTF-8 bytes of a decoded UTF-16 document to Expat, swap decl encoding."""
-    if encoding in ("utf-16-le", "utf-16-be"):
+    """When feeding UTF-8 bytes of a decoded UTF-16 document to Expat, swap matching UTF-16 decl encoding."""
+    if encoding == "utf-16-le":
         return re.sub(
-            r'^(<\?xml\b[^>]*?encoding\s*=\s*["\'])UTF-16(?:LE|BE)?(["\'])',
+            r'^(<\?xml\b[^>]*?encoding\s*=\s*["\'])(?:UTF-16|UTF-16LE)(["\'])',
+            r"\1UTF-8\2",
+            text,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+    if encoding == "utf-16-be":
+        return re.sub(
+            r'^(<\?xml\b[^>]*?encoding\s*=\s*["\'])(?:UTF-16|UTF-16BE)(["\'])',
             r"\1UTF-8\2",
             text,
             count=1,
@@ -879,6 +882,7 @@ def normalize_utf16_xml_decl(text: str, encoding: str) -> str:
 def _scan_prolog_for_dtd(text: str, file_label: str) -> Optional[Tuple[int, int, str]]:
     """Scan strictly the XML prolog (outside comments/PIs) for <!DOCTYPE or <!ENTITY.
 
+    Rejects both standard uppercase declarations and case-evading <!doctype/<!entity variants.
     Returns (start_idx, end_idx, literal_slice) for the first <!DOCTYPE found,
     raises AuditAbort('DTD_FORBIDDEN') on <!ENTITY or malformed/unclosed DOCTYPE.
     """
@@ -901,7 +905,7 @@ def _scan_prolog_for_dtd(text: str, file_label: str) -> Optional[Tuple[int, int,
                 return None
             i = end + 2
             continue
-        if text.startswith("<!ENTITY", i) or text.startswith("<!entity", i):
+        if text[i : i + 8].upper() == "<!ENTITY":
             raise AuditAbort(
                 "DTD_FORBIDDEN",
                 "XML ENTITY declarations are strictly forbidden.",
@@ -947,6 +951,12 @@ def _apply_prolog_dtd_policy(
     if dtd_hit is None:
         return text, False
     start, end, literal = dtd_hit
+    if not literal.startswith("<!DOCTYPE"):
+        raise AuditAbort(
+            "DTD_FORBIDDEN",
+            "Malformed or non-uppercase DOCTYPE declaration rejected per XML 1.0 grammar.",
+            file_label=file_label,
+        )
     if not allow_w3c_doctype_strip:
         raise AuditAbort(
             "DTD_FORBIDDEN",
@@ -962,7 +972,7 @@ def _apply_prolog_dtd_policy(
     if not any(pat.match(literal) for pat in W3C_SVG_DOCTYPE_PATTERNS):
         raise AuditAbort(
             "DTD_FORBIDDEN",
-            "Only standard entity-free W3C SVG 1.0/1.1 DOCTYPE declarations may be stripped.",
+            "Only exact uppercase entity-free W3C SVG 1.0/1.1 DOCTYPE declarations may be stripped.",
             file_label=file_label,
         )
     stripped = text[:start] + text[end:]
@@ -1133,6 +1143,7 @@ def parse_svg_bytes(
         xlink_href: Optional[str] = None
         plain_href: Optional[str] = None
         xml_id = ""
+        xml_base_val: Optional[str] = None
         line = parser.CurrentLineNumber
         col = parser.CurrentColumnNumber + 1
 
@@ -1166,6 +1177,8 @@ def parse_svg_bytes(
                     xlink_href = v
             elif a_ns == "" and al == "href":
                 plain_href = v
+            if a_ns == XML_NS and al == "base":
+                xml_base_val = v
             if al == "id" and a_ns in ("", XML_NS):
                 xml_id = v
 
@@ -1185,11 +1198,14 @@ def parse_svg_bytes(
             has_xlink_attr=has_xlink,
             xlink_href=xlink_href,
             plain_href=plain_href,
+            xml_base=xml_base_val,
         )
         pending_ns = []
         nodes.append(node)
         if stack:
-            nodes[stack[-1]].children.append(node.node_id)
+            parent_node = nodes[stack[-1]]
+            parent_node.children.append(node.node_id)
+            parent_node.content_parts.append(("child", node.node_id))
         stack.append(node.node_id)
 
         if xml_id:
@@ -1218,7 +1234,15 @@ def parse_svg_bytes(
                 file_label=file_label,
             )
         if stack:
-            nodes[stack[-1]].text_parts.append(data)
+            parent = nodes[stack[-1]]
+            parent.text_parts.append(data)
+            if not in_cdata:
+                parent.non_cdata_text_parts.append(data)
+            if parent.content_parts and parent.content_parts[-1][0] == "text":
+                prev_txt = parent.content_parts[-1][1]
+                parent.content_parts[-1] = ("text", prev_txt + data)
+            else:
+                parent.content_parts.append(("text", data))
         if in_cdata:
             cdata_buf.append(data)
 
@@ -1238,6 +1262,18 @@ def parse_svg_bytes(
     def _on_pi(target: str, data: str) -> None:
         pis.append((target, data, parser.CurrentLineNumber, parser.CurrentColumnNumber + 1))
 
+    def _on_xml_decl(_version: Optional[str], decl_encoding: Optional[str], _standalone: int) -> None:
+        if decl_encoding is not None:
+            norm_decl = decl_encoding.strip().lower()
+            if norm_decl != "utf-8":
+                raise AuditAbort(
+                    "TYPE_MISMATCH",
+                    f"Declared XML encoding '{decl_encoding}' conflicts with detected byte encoding '{encoding}'.",
+                    line=1,
+                    column=1,
+                    file_label=file_label,
+                )
+
     def _on_cdata_start() -> None:
         nonlocal in_cdata, cdata_buf, cdata_pos, has_cdata
         in_cdata = True
@@ -1252,6 +1288,7 @@ def parse_svg_bytes(
         in_cdata = False
         cdata_buf.clear()
 
+    parser.XmlDeclHandler = _on_xml_decl
     parser.StartNamespaceDeclHandler = _on_ns_start
     parser.StartElementHandler = _on_start
     parser.EndElementHandler = _on_end
@@ -1608,27 +1645,78 @@ def _is_html5_cdata_breakout(raw_cdata: str, parent_tag: str) -> Optional[str]:
     return None
 
 
-def _scan_smil_hazards(node: ASTNode) -> List[Tuple[str, str]]:
+def _resolve_prefix_ns_map(node: ASTNode, parsed: Optional[ParsedSVG]) -> Dict[str, str]:
+    """Resolve active namespace prefix bindings for an element by walking ancestors."""
+    bindings: Dict[str, str] = {"xml": XML_NS}
+    if parsed is not None:
+        chain: List[ASTNode] = []
+        cur: Optional[int] = node.node_id
+        seen_ids: Set[int] = set()
+        while cur is not None and cur not in seen_ids and 0 <= cur < len(parsed.nodes):
+            seen_ids.add(cur)
+            cn = parsed.nodes[cur]
+            chain.append(cn)
+            cur = cn.parent
+        for cn in reversed(chain):
+            for pfx, uri in cn.ns_bindings:
+                if pfx:
+                    bindings[pfx] = uri
+    else:
+        for pfx, uri in node.ns_bindings:
+            if pfx:
+                bindings[pfx] = uri
+    return bindings
+
+
+def _resolve_with_base(raw_uri: str, effective_base: str) -> str:
+    """Resolve a raw URI against an active inherited xml:base if present."""
+    trimmed = raw_uri.strip()
+    if not effective_base or not trimmed:
+        return trimmed
+    low = trimmed.lower()
+    if low.startswith(("data:", "javascript:", "vbscript:", "livescript:", "blob:", "about:")):
+        return trimmed
+    return urllib.parse.urljoin(effective_base, trimmed)
+
+
+def _scan_smil_hazards(
+    node: ASTNode,
+    parsed: Optional[ParsedSVG] = None,
+    effective_base: str = "",
+) -> List[Tuple[str, str]]:
     """Classify SMIL element as hostile XSS vector vs benign animation advisory."""
     issues: List[Tuple[str, str]] = []
-    attr_name = node.local_attrs.get("attributename", "").strip().lower()
-    raw_values: List[str] = []
-    for k in ("values", "to", "from", "by", "href"):
-        v = node.local_attrs.get(k)
-        if v:
-            raw_values.append(v)
-    if node.xlink_href:
-        raw_values.append(node.xlink_href)
-    if node.plain_href:
-        raw_values.append(node.plain_href)
+    if node.tag == "discard":
+        issues.append((
+            "smil-discard",
+            f"SMIL <{node.raw_tag}> element is strictly forbidden.",
+        ))
 
-    # Check event-handler or href/attributeName escalation
-    if attr_name.startswith("on") or attr_name in ("href", "xlink:href", "src", "formaction", "action"):
+    ns_map = _resolve_prefix_ns_map(node, parsed)
+    raw_attr_name = node.local_attrs.get("attributename", "").strip()
+    attr_name_low = raw_attr_name.lower()
+    if ":" in raw_attr_name:
+        an_prefix, an_local = raw_attr_name.split(":", 1)
+        an_local_low = an_local.strip().lower()
+        an_ns = ns_map.get(an_prefix.strip(), "")
+    else:
+        an_prefix, an_local_low, an_ns = "", attr_name_low, ""
+
+    dangerous_smil_targets = frozenset({
+        "href", "src", "formaction", "action", "srcdoc", "style",
+        "data", "attributename", "actuate", "show", "codebase", "archive", "ping",
+    })
+    if (
+        an_local_low.startswith("on")
+        or an_local_low in dangerous_smil_targets
+        or (an_ns == XLINK_NS and an_local_low in ("href", "actuate", "show"))
+    ):
         issues.append((
             "smil-xss",
-            f"Hostile SMIL <{node.raw_tag}> mutates dangerous attribute '{attr_name}'.",
+            f"Hostile SMIL <{node.raw_tag}> mutates dangerous attribute '{raw_attr_name}'.",
         ))
-    # Check active event triggers inside begin/end
+
+    # Check active event triggers or URI payloads inside begin/end
     for timing_attr in ("begin", "end"):
         tv = node.local_attrs.get(timing_attr, "")
         if re.search(r"\b(?:accesskey|javascript|on\w+)\s*[:(]", tv, flags=re.IGNORECASE):
@@ -1636,28 +1724,59 @@ def _scan_smil_hazards(node: ASTNode) -> List[Tuple[str, str]]:
                 "smil-xss",
                 f"Hostile SMIL <{node.raw_tag}> timing attribute '{timing_attr}' uses active trigger.",
             ))
-    # Check payloads for javascript:/data:/external URI
+
+    # Gather all value-bearing and URI-bearing attributes (including XLink namespace attrs)
+    raw_values: List[str] = []
+    for k in ("values", "to", "from", "by", "href"):
+        v = node.local_attrs.get(k)
+        if v:
+            raw_values.append(v)
+    if node.xlink_href:
+        raw_values.append(node.xlink_href)
+    if node.plain_href and node.plain_href not in raw_values:
+        raw_values.append(node.plain_href)
+    for ak, av in node.attrs.items():
+        a_ns, a_local = _split_expat_name(ak)
+        if a_ns == XLINK_NS and av and av not in raw_values:
+            raw_values.append(av)
+
+    uri_target = an_local_low in ("href", "src", "action", "formaction")
     for val in raw_values:
+        if "url(" in val.lower() or "\\" in val:
+            for _vec, css_msg, _hl, _hc in _scan_css_hazards(
+                f"value: {val}",
+                f"<{node.raw_tag}>",
+                node.line,
+                node.column,
+                allow_workspace_sprite=False,
+                effective_base=effective_base,
+            ):
+                issues.append(("smil-xss", css_msg))
         for part in val.split(";"):
             p = part.strip()
             if not p:
                 continue
-            collapsed, _ = _collapse_uri_whitespace_controls(urllib.parse.unquote(p))
-            low = collapsed.lower()
-            if (
-                low.startswith("javascript:")
-                or low.startswith("vbscript:")
-                or low.startswith("data:image/svg")
-                or low.startswith("data:text/html")
-                or low.startswith("http:")
-                or low.startswith("https:")
-                or low.startswith("file:")
-                or low.startswith("//")
-            ):
-                issues.append((
-                    "smil-xss",
-                    f"Hostile SMIL <{node.raw_tag}> payload contains dangerous URI '{p[:64]}'.",
-                ))
+            p_low = p.lower()
+            looks_like_uri = (
+                uri_target
+                or ":" in p
+                or "//" in p
+                or "%3a" in p_low
+                or "\\" in p
+            )
+            if looks_like_uri:
+                resolved = _resolve_with_base(p, effective_base)
+                kind, detail = classify_uri(
+                    resolved,
+                    allow_same_doc_fragment=True,
+                    allow_raster_data_uri=False,
+                    allow_workspace_sprite=False,
+                )
+                if kind == "hazard":
+                    issues.append((
+                        "smil-xss",
+                        f"Hostile SMIL <{node.raw_tag}> payload rejected: {detail}",
+                    ))
     return issues
 
 
@@ -1668,6 +1787,8 @@ def _scan_css_hazards(
     col: int,
     *,
     allow_workspace_sprite: bool = False,
+    effective_base: str = "",
+    data_uri_hits: Optional[List[Tuple[str, int, int]]] = None,
 ) -> List[Tuple[str, str, int, int]]:
     """Scan CSS text (from <style> or style='' attr) for active/external/evasion hazards.
 
@@ -1721,8 +1842,9 @@ def _scan_css_hazards(
 
         # Check all url(...) values (including escaped ones like \75 rl(...))
         for raw_url in extract_css_urls(candidate):
+            resolved_url = _resolve_with_base(raw_url, effective_base)
             kind, detail = classify_uri(
-                raw_url,
+                resolved_url,
                 allow_same_doc_fragment=True,
                 allow_raster_data_uri=True,
                 allow_workspace_sprite=allow_workspace_sprite,
@@ -1733,8 +1855,9 @@ def _scan_css_hazards(
                     checked_messages.add(msg)
                     hits.append(("css-url", msg, line, col))
             elif kind == "data-raster":
-                # Data raster inside CSS url() is allowed only on specific image contexts;
-                # flag in style if someone tries CSS cursor data URI spoofing
+                if data_uri_hits is not None:
+                    data_uri_hits.append((resolved_url, line, col))
+                # Data raster inside CSS url() is flagged if cursor spoofing attempted
                 if re.search(r"\bcursor\s*:\s*url\s*\(", candidate, flags=re.IGNORECASE):
                     msg = f"CSS cursor: url(...) is forbidden in {context_label}."
                     if msg not in checked_messages:
@@ -1896,28 +2019,81 @@ def _parse_float_tokens(raw: Optional[str]) -> List[float]:
     return out
 
 
+def _has_non_finite_numeric(raw: Optional[str], *, allow_percent: bool = False) -> bool:
+    """Detect explicit NaN/Inf tokens or IEEE-754 float overflow literals like '1e309'."""
+    if not raw:
+        return False
+    for tok in re.split(r"[\s,]+", raw.strip()):
+        if not tok:
+            continue
+        t = tok.strip()
+        if allow_percent and t.endswith("%"):
+            t = t[:-1].strip()
+        m_unit = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([A-Za-z]+)$", t)
+        num_str = m_unit.group(1) if m_unit else t
+        if num_str.lower() in ("nan", "+nan", "-nan", "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"):
+            return True
+        try:
+            v = float(num_str)
+            if not math.isfinite(v):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _parse_filter_percent_or_fraction(raw: str) -> Optional[Tuple[float, bool]]:
+    """Parse SVG <filter> width/height supporting sci-notation and '%' suffix.
+
+    Returns (fraction_or_px_value, is_percent_or_unitless).
+    """
+    m = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(%)?$", raw.strip())
+    if not m:
+        return None
+    try:
+        val = float(m.group(1))
+    except ValueError:
+        return None
+    if not math.isfinite(val):
+        return (val, bool(m.group(2)))
+    if m.group(2):
+        return (val / 100.0, True)
+    return (val, False)
+
+
 def _check_viewport_and_filter_bounds(
     parsed: ParsedSVG,
     file_label: str,
 ) -> None:
     """Enforce resource ceilings on root viewport, filter stdDeviation, primitive count, and filter region."""
     root = parsed.nodes[parsed.root_idx]
-    vb = parse_viewbox(root.local_attrs.get("viewbox"))
-    w_px = parse_css_length_px(root.local_attrs.get("width"))
-    h_px = parse_css_length_px(root.local_attrs.get("height"))
-
-    # Reject non-finite viewBox or dimensions explicitly
     vb_raw = root.local_attrs.get("viewbox")
-    if vb_raw is not None:
-        if any(tok.lower() in ("nan", "inf", "+inf", "-inf", "infinity", "-infinity") for tok in re.split(r"[\s,]+", vb_raw.strip())):
+    w_raw = root.local_attrs.get("width")
+    h_raw = root.local_attrs.get("height")
+
+    if _has_non_finite_numeric(vb_raw):
+        raise AuditAbort(
+            "RESOURCE_LIMIT_EXCEEDED",
+            "Non-finite (NaN/Inf/overflow) value in root viewBox.",
+            line=root.line,
+            column=root.column,
+            target="viewBox",
+            file_label=file_label,
+        )
+    for axis_name, axis_raw in (("width", w_raw), ("height", h_raw)):
+        if _has_non_finite_numeric(axis_raw, allow_percent=True):
             raise AuditAbort(
                 "RESOURCE_LIMIT_EXCEEDED",
-                "Non-finite (NaN/Inf) value in root viewBox.",
+                f"Invalid or non-finite root {axis_name} value.",
                 line=root.line,
                 column=root.column,
-                target="viewBox",
+                target=axis_name,
                 file_label=file_label,
             )
+
+    vb = parse_viewbox(vb_raw)
+    w_px = parse_css_length_px(w_raw)
+    h_px = parse_css_length_px(h_raw)
 
     for axis_name, axis_val in (("width", w_px), ("height", h_px)):
         if axis_val is not None:
@@ -1985,30 +2161,70 @@ def _check_viewport_and_filter_bounds(
                 )
             # Check filter region area multiplier for objectBoundingBox or userSpaceOnUse
             f_units = node.local_attrs.get("filterunits", "objectBoundingBox").strip()
-            fw_raw = node.local_attrs.get("width")
-            fh_raw = node.local_attrs.get("height")
-            if fw_raw and fh_raw:
-                if f_units == "objectBoundingBox":
-                    fw_m = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+))(%)?$", fw_raw.strip())
-                    fh_m = re.match(r"^([+-]?(?:\d+\.?\d*|\.\d+))(%)?$", fh_raw.strip())
-                    if fw_m and fh_m:
-                        fw_v = float(fw_m.group(1)) / (100.0 if fw_m.group(2) else 1.0)
-                        fh_v = float(fh_m.group(1)) / (100.0 if fh_m.group(2) else 1.0)
-                        if fw_v * fh_v > MAX_FILTER_AREA_MULTIPLIER:
+            fw_raw = node.local_attrs.get("width", "120%")
+            fh_raw = node.local_attrs.get("height", "120%")
+            if _has_non_finite_numeric(fw_raw, allow_percent=True) or _has_non_finite_numeric(fh_raw, allow_percent=True):
+                raise AuditAbort(
+                    "RESOURCE_LIMIT_EXCEEDED",
+                    f"Non-finite filter region bounds on '{node.xml_id or node.raw_tag}'.",
+                    line=node.line,
+                    column=node.column,
+                    target=node.xml_id or node.raw_tag,
+                    file_label=file_label,
+                )
+            if f_units == "objectBoundingBox":
+                fw_parsed = _parse_filter_percent_or_fraction(fw_raw)
+                fh_parsed = _parse_filter_percent_or_fraction(fh_raw)
+                if fw_parsed and fh_parsed:
+                    fw_v, _ = fw_parsed
+                    fh_v, _ = fh_parsed
+                    area_mult = fw_v * fh_v
+                    if not math.isfinite(area_mult) or area_mult < 0 or area_mult > MAX_FILTER_AREA_MULTIPLIER:
+                        raise AuditAbort(
+                            "RESOURCE_LIMIT_EXCEEDED",
+                            f"Filter '{node.xml_id or node.raw_tag}' area multiplier ({area_mult:.1f}x) exceeds {MAX_FILTER_AREA_MULTIPLIER:.0f}x.",
+                            line=node.line,
+                            column=node.column,
+                            target=node.xml_id or node.raw_tag,
+                            file_label=file_label,
+                        )
+            elif f_units == "userSpaceOnUse":
+                def _resolve_user_space_dim(raw_dim: str, fallback_span: Optional[float]) -> Optional[float]:
+                    s = raw_dim.strip()
+                    if s.endswith("%"):
+                        if fallback_span is None:
+                            return None
+                        parsed_pct = _parse_filter_percent_or_fraction(s)
+                        return parsed_pct[0] * fallback_span if parsed_pct else None
+                    return parse_css_length_px(s)
+
+                fw_px = _resolve_user_space_dim(fw_raw, eff_w)
+                fh_px = _resolve_user_space_dim(fh_raw, eff_h)
+                for dim_val in (fw_px, fh_px):
+                    if dim_val is not None:
+                        if not math.isfinite(dim_val) or dim_val < 0 or dim_val > MAX_RENDER_AXIS_PX:
                             raise AuditAbort(
                                 "RESOURCE_LIMIT_EXCEEDED",
-                                f"Filter '{node.xml_id or node.raw_tag}' area multiplier ({fw_v * fh_v:.1f}x) exceeds {MAX_FILTER_AREA_MULTIPLIER:.0f}x.",
+                                f"Filter '{node.xml_id or node.raw_tag}' userSpaceOnUse axis ({dim_val}) exceeds ceiling {MAX_RENDER_AXIS_PX:.0f}.",
                                 line=node.line,
                                 column=node.column,
                                 target=node.xml_id or node.raw_tag,
                                 file_label=file_label,
                             )
-                elif f_units == "userSpaceOnUse" and vb is not None and vb[2] > 0 and vb[3] > 0:
-                    fw_px = parse_css_length_px(fw_raw)
-                    fh_px = parse_css_length_px(fh_raw)
-                    if fw_px is not None and fh_px is not None:
-                        mult = (fw_px * fh_px) / (vb[2] * vb[3])
-                        if mult > MAX_FILTER_AREA_MULTIPLIER:
+                if fw_px is not None and fh_px is not None:
+                    area_px = fw_px * fh_px
+                    if not math.isfinite(area_px) or area_px > MAX_RENDER_VIEWPORT_PX:
+                        raise AuditAbort(
+                            "RESOURCE_LIMIT_EXCEEDED",
+                            f"Filter '{node.xml_id or node.raw_tag}' userSpaceOnUse region area exceeds viewport ceiling.",
+                            line=node.line,
+                            column=node.column,
+                            target=node.xml_id or node.raw_tag,
+                            file_label=file_label,
+                        )
+                    if eff_w is not None and eff_h is not None and eff_w > 0 and eff_h > 0:
+                        mult = area_px / (eff_w * eff_h)
+                        if not math.isfinite(mult) or mult > MAX_FILTER_AREA_MULTIPLIER:
                             raise AuditAbort(
                                 "RESOURCE_LIMIT_EXCEEDED",
                                 f"Filter '{node.xml_id or node.raw_tag}' region area ({mult:.1f}x viewport) exceeds {MAX_FILTER_AREA_MULTIPLIER:.0f}x.",
@@ -2020,6 +2236,15 @@ def _check_viewport_and_filter_bounds(
         elif node.tag in ("fegaussianblur", "fedropshadow"):
             sd_raw = node.local_attrs.get("stddeviation")
             if sd_raw:
+                if _has_non_finite_numeric(sd_raw):
+                    raise AuditAbort(
+                        "RESOURCE_LIMIT_EXCEEDED",
+                        f"Non-finite stdDeviation '{sd_raw}' on <{node.raw_tag}>.",
+                        line=node.line,
+                        column=node.column,
+                        target=node.xml_id or node.raw_tag,
+                        file_label=file_label,
+                    )
                 vals = _parse_float_tokens(sd_raw)
                 for v in vals:
                     if not math.isfinite(v) or abs(v) > MAX_FILTER_STD_DEV:
@@ -2234,7 +2459,7 @@ def _resolve_sprite_graph_and_dp(
                             out_list.append(((sp_key, t_idx), weight, f"sprite:{attr_name}"))
                         else:
                             findings.append(make_finding(
-                                "ENG-REF", "Blocking", "B", "ENG-06", "BROKEN_SPRITE_FRAGMENT",
+                                "ENG-REF", "Blocking", 1, "ENG-06", "BROKEN_SPRITE_FRAGMENT",
                                 "MISSING_REFERENCE", f"{sp_path}#{sp_frag}", fkey, node.line, node.column,
                                 f"Sprite target fragment '#{sp_frag}' not found in '{sp_path}'.",
                             ))
@@ -2279,10 +2504,11 @@ def _resolve_sprite_graph_and_dp(
                 cycle_chain = [_format_vertex(x) for x in path_stack[start_i:]] + [_format_vertex(v)]
                 if not unexpanded_ast_on_cycle:
                     raise AuditAbort(
-                        "CYCLE_DETECTED",
+                        "CIRCULAR_REFERENCE",
                         f"Reference cycle detected: {' -> '.join(cycle_chain)}.",
                         target=cycle_chain[0],
                         file_label=root_file_key,
+                        cycle_chain=cycle_chain,
                     )
                 unexpanded_only = True
                 continue
@@ -2378,6 +2604,21 @@ def _contrast_ratio(fg: Tuple[int, int, int], bg: Tuple[int, int, int]) -> float
 # ---------------------------------------------------------------------------
 # Security Hazard Scanner & LEGACY_BENIGN_CDATA Classification
 # ---------------------------------------------------------------------------
+def _compute_transform_max_depth(parsed: ParsedSVG) -> int:
+    """Compute maximum nested element count carrying explicit or CSS transform properties."""
+    max_d = 0
+    node_depth: Dict[int, int] = {}
+    for n in parsed.nodes:
+        parent_d = node_depth.get(n.parent, 0) if n.parent is not None else 0
+        props = _effective_node_props(n, parsed.css_rules)
+        has_tf = bool((n.local_attrs.get("transform") or props.get("transform") or "").strip())
+        d = parent_d + (1 if has_tf else 0)
+        node_depth[n.node_id] = d
+        if d > max_d:
+            max_d = d
+    return max_d
+
+
 def _scan_doc_security_hazards(
     parsed: ParsedSVG,
     file_label: str,
@@ -2409,6 +2650,13 @@ def _scan_doc_security_hazards(
             target, file_label, line, col, msg, quarantine_required=True,
         ))
 
+    def _block_new_data_uri(target_label: str, line: int, col: int, detail: str) -> None:
+        findings.append(make_finding(
+            f"DATA-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04",
+            "FORBIDDEN_DATA_URI_IN_NEW_OUTPUT", None, target_label, file_label, line, col,
+            f"Embedded data: URI is forbidden in newly authored output mode '{mode}': {detail}",
+        ))
+
     # Processing instructions (excluding leading XML declaration handled by Expat)
     for pi_target, pi_data, line, col in parsed.processing_instructions:
         t_low = pi_target.lower()
@@ -2417,14 +2665,50 @@ def _scan_doc_security_hazards(
                     f"Dangerous processing instruction <?{pi_target}?> detected.")
         elif mode in NEW_OUTPUT_MODES:
             findings.append(make_finding(
-                f"SEC-PI-{len(findings) + 1:03d}", "Blocking", "B", "SAFE-04", "DISALLOWED_PI",
+                f"SEC-PI-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04", "DISALLOWED_PI",
                 None, f"<?{pi_target}?>", file_label, line, col,
                 f"Processing instruction <?{pi_target}?> is forbidden in new-output mode '{mode}'.",
             ))
 
+    node_effective_base: Dict[int, str] = {}
+
     for node in parsed.nodes:
         target = node.xml_id or node.raw_tag
         tag = node.tag
+        parent_base = node_effective_base.get(node.parent, "") if node.parent is not None else ""
+        if node.xml_base is not None:
+            xb = node.xml_base.strip()
+            eff_base = urllib.parse.urljoin(parent_base, xb) if parent_base else xb
+            if mode in NEW_OUTPUT_MODES:
+                findings.append(make_finding(
+                    f"BASE-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04", "FORBIDDEN_XML_BASE",
+                    None, f"{target}[@xml:base]", file_label, node.line, node.column,
+                    f"xml:base attribute is forbidden in newly authored output mode '{mode}'.",
+                ))
+            if xb and not xb.startswith("#"):
+                b_kind, b_detail = classify_uri(
+                    eff_base,
+                    allow_same_doc_fragment=True,
+                    allow_raster_data_uri=False,
+                    allow_workspace_sprite=False,
+                )
+                if b_kind == "hazard" or b_kind == "empty":
+                    _add_hz("SAFE-05", "xml-base", f"{target}[@xml:base]", node.line, node.column,
+                            f"External or unsafe xml:base '{xb}' rejected: {b_detail}")
+                else:
+                    _add_hz("SAFE-05", "xml-base", f"{target}[@xml:base]", node.line, node.column,
+                            f"Non-local xml:base '{xb}' rejected.")
+        else:
+            eff_base = parent_base
+        node_effective_base[node.node_id] = eff_base
+
+        # 0. Policy-based forbidden <image> in new-output modes (HIGH-02)
+        if tag == "image" and mode in NEW_OUTPUT_MODES:
+            findings.append(make_finding(
+                f"IMG-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-06", "FORBIDDEN_IMAGE_IN_NEW_OUTPUT",
+                None, target, file_label, node.line, node.column,
+                f"<image> element is forbidden in newly authored output mode '{mode}'.",
+            ))
 
         # 1. Dangerous active elements
         if tag in DANGEROUS_ELEMENTS:
@@ -2444,7 +2728,6 @@ def _scan_doc_security_hazards(
                 _add_hz("SAFE-05", "event-handler", f"{target}[@{a_local}]", node.line, node.column,
                         f"Inline event handler attribute '{a_local}' detected on <{node.raw_tag}>.")
             elif al in ("formaction", "srcdoc", "data", "codebase", "archive", "ping", "action"):
-                # Allow benign custom attributes only if not URI-bearing; check URI strictly on action/formaction/srcdoc
                 if al in ("srcdoc", "formaction", "ping"):
                     _add_hz("SAFE-05", f"attr-{al}", f"{target}[@{a_local}]", node.line, node.column,
                             f"Forbidden active attribute '{a_local}' detected on <{node.raw_tag}>.")
@@ -2454,7 +2737,7 @@ def _scan_doc_security_hazards(
 
         # 3. SMIL elements: distinguish hostile XSS vs benign animation
         if tag in SMIL_ELEMENTS:
-            smil_issues = _scan_smil_hazards(node)
+            smil_issues = _scan_smil_hazards(node, parsed=parsed, effective_base=eff_base)
             if smil_issues:
                 stats["has_hostile_smil"] = True
                 for vec, msg in smil_issues:
@@ -2463,19 +2746,21 @@ def _scan_doc_security_hazards(
                 stats["has_benign_smil"] = True
                 if mode in NEW_OUTPUT_MODES:
                     findings.append(make_finding(
-                        f"SMIL-{len(findings) + 1:03d}", "Blocking", "B", "SAFE-04", "SMIL_DISALLOWED",
+                        f"SMIL-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04", "SMIL_DISALLOWED",
                         None, target, file_label, node.line, node.column,
                         f"SMIL element <{node.raw_tag}> is not allowed in new-output mode '{mode}'.",
+                        rendering_risk_flag=True,
                     ))
                 else:
                     findings.append(make_finding(
-                        f"SMIL-{len(findings) + 1:03d}", "Advisory", "B", "SAFE-05", "SMIL_ADVISORY",
+                        f"SMIL-{len(findings) + 1:03d}", "Advisory", 1, "PRES-01", "SMIL_ADVISORY",
                         None, target, file_label, node.line, node.column,
                         f"Benign SMIL element <{node.raw_tag}> present; excluded from static audit guarantees.",
-                        rendering_risk_flag="smil-static-snapshot",
+                        rendering_risk_flag=True,
                     ))
 
         # 4. CDATA sections inside <style>, <title>, <desc>, or elsewhere
+        css_data_hits: List[Tuple[str, int, int]] = []
         for raw_cdata, c_line, c_col in node.cdata_parts:
             if tag == "style":
                 breakout = _is_html5_cdata_breakout(raw_cdata, tag)
@@ -2484,8 +2769,12 @@ def _scan_doc_security_hazards(
                     _add_hz("SAFE-05", "cdata-breakout", target, c_line, c_col, breakout)
                     continue
                 stripped_cdata = strip_css_comments_iterative(raw_cdata)
-                css_hits = _scan_css_hazards(raw_cdata, "<style><![CDATA[...]]>", c_line, c_col,
-                                             allow_workspace_sprite=allow_workspace_sprite)
+                css_hits = _scan_css_hazards(
+                    raw_cdata, "<style><![CDATA[...]]>", c_line, c_col,
+                    allow_workspace_sprite=allow_workspace_sprite,
+                    effective_base=eff_base,
+                    data_uri_hits=css_data_hits,
+                )
                 if css_hits:
                     stats["has_unsafe_cdata"] = True
                     for vec, msg, hl, hc in css_hits:
@@ -2498,13 +2787,13 @@ def _scan_doc_security_hazards(
                     stats["has_benign_cdata"] = True
                     if mode in NEW_OUTPUT_MODES:
                         findings.append(make_finding(
-                            f"CDATA-{len(findings) + 1:03d}", "Blocking", "B", "SAFE-04", "LEGACY_BENIGN_CDATA",
+                            f"CDATA-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04", "LEGACY_BENIGN_CDATA",
                             None, target, file_label, c_line, c_col,
                             "Legacy CDATA wrapper in <style> is forbidden in newly authored output.",
                         ))
                     else:
                         findings.append(make_finding(
-                            f"CDATA-{len(findings) + 1:03d}", "Advisory", "B", "PRES-01", "LEGACY_BENIGN_CDATA",
+                            f"CDATA-{len(findings) + 1:03d}", "Advisory", 1, "PRES-01", "LEGACY_BENIGN_CDATA",
                             None, target, file_label, c_line, c_col,
                             "Benign legacy CDATA wrapper in <style> preserved without active hazards.",
                         ))
@@ -2520,13 +2809,13 @@ def _scan_doc_security_hazards(
                     stats["has_benign_cdata"] = True
                     if mode in NEW_OUTPUT_MODES:
                         findings.append(make_finding(
-                            f"CDATA-{len(findings) + 1:03d}", "Blocking", "B", "SAFE-04", "LEGACY_BENIGN_CDATA",
+                            f"CDATA-{len(findings) + 1:03d}", "Blocking", 1, "SAFE-04", "LEGACY_BENIGN_CDATA",
                             None, target, file_label, c_line, c_col,
                             f"Legacy CDATA section inside <{node.raw_tag}> is forbidden in newly authored output.",
                         ))
                     else:
                         findings.append(make_finding(
-                            f"CDATA-{len(findings) + 1:03d}", "Advisory", "B", "PRES-01", "LEGACY_BENIGN_CDATA",
+                            f"CDATA-{len(findings) + 1:03d}", "Advisory", 1, "PRES-01", "LEGACY_BENIGN_CDATA",
                             None, target, file_label, c_line, c_col,
                             f"Benign legacy CDATA section inside <{node.raw_tag}> preserved.",
                         ))
@@ -2537,17 +2826,15 @@ def _scan_doc_security_hazards(
             href_candidates.append(("xlink:href", node.xlink_href))
         if node.plain_href is not None:
             href_candidates.append(("href", node.plain_href))
-        for other_attr in ("src", "poster", "longdesc", "background", "xlink:actuate", "xlink:role", "xlink:arcrole"):
-            if other_attr in node.local_attrs and other_attr not in ("href", "xlink:href"):
-                val = node.local_attrs[other_attr]
-                if other_attr in ("src", "poster", "longdesc", "background"):
-                    href_candidates.append((other_attr, val))
+        for other_attr in ("src", "poster", "longdesc", "background"):
+            if other_attr in node.local_attrs:
+                href_candidates.append((other_attr, node.local_attrs[other_attr]))
         for attr_name, raw_uri in href_candidates:
-            # <a> hyperlinks are still audited strictly offline; javascript:/http:/etc. flagged
+            resolved_uri = _resolve_with_base(raw_uri, eff_base)
             allow_raster = tag in ("image", "feimage")
             allow_sprite = allow_workspace_sprite and tag in ("use", "feimage", "pattern", "lineargradient", "radialgradient", "filter")
             kind, detail = classify_uri(
-                raw_uri,
+                resolved_uri,
                 allow_same_doc_fragment=True,
                 allow_raster_data_uri=allow_raster,
                 allow_workspace_sprite=allow_sprite,
@@ -2556,36 +2843,70 @@ def _scan_doc_security_hazards(
                 _add_hz("SAFE-05", f"uri-{attr_name}", f"{target}[@{attr_name}]", node.line, node.column, detail)
             elif kind == "data-raster":
                 stats["raster_data_count"] += 1
-                _cls, _msg, dec_len = _inspect_data_uri(raw_uri, allow_raster=True)
+                _cls, _msg, dec_len = _inspect_data_uri(resolved_uri, allow_raster=True)
                 stats["raster_data_bytes"] += dec_len
+                if mode in NEW_OUTPUT_MODES:
+                    _block_new_data_uri(f"{target}[@{attr_name}]", node.line, node.column, detail)
             elif kind == "workspace-sprite" and mode in NEW_OUTPUT_MODES:
                 findings.append(make_finding(
-                    f"SPR-{len(findings) + 1:03d}", "Blocking", "B", "ENG-06", "EXTERNAL_SPRITE_NEW_OUTPUT",
+                    f"SPR-{len(findings) + 1:03d}", "Blocking", 1, "ENG-06", "EXTERNAL_SPRITE_NEW_OUTPUT",
                     None, f"{target}[@{attr_name}]", file_label, node.line, node.column,
                     "External sprite reference is not allowed in standalone newly authored output.",
                 ))
 
-        # 6. CSS hazards in <style> element text (non-CDATA) and inline style="" / presentation attrs
-        if tag == "style" and not node.cdata_parts:
-            raw_css = "".join(node.text_parts)
-            for vec, msg, hl, hc in _scan_css_hazards(raw_css, "<style>", node.line, node.column,
-                                                       allow_workspace_sprite=allow_workspace_sprite):
-                _add_hz("SAFE-05", vec, target, hl, hc, msg)
-        elif "style" in node.local_attrs:
-            for vec, msg, hl, hc in _scan_css_hazards(node.local_attrs["style"], "style attribute", node.line, node.column,
-                                                       allow_workspace_sprite=allow_workspace_sprite):
+        # 6. CSS hazards in <style> element text (non-CDATA & mixed CDATA boundaries), inline style="", and pres attrs
+        if tag == "style":
+            seen_style_msgs: Set[str] = set()
+            non_cdata_css = "".join(node.non_cdata_text_parts)
+            if non_cdata_css.strip():
+                for vec, msg, hl, hc in _scan_css_hazards(
+                    non_cdata_css, "<style>", node.line, node.column,
+                    allow_workspace_sprite=allow_workspace_sprite,
+                    effective_base=eff_base,
+                    data_uri_hits=css_data_hits,
+                ):
+                    if msg not in seen_style_msgs:
+                        seen_style_msgs.add(msg)
+                        _add_hz("SAFE-05", vec, target, hl, hc, msg)
+            if node.cdata_parts and non_cdata_css.strip():
+                combined_css = "".join(node.text_parts)
+                for vec, msg, hl, hc in _scan_css_hazards(
+                    combined_css, "<style>", node.line, node.column,
+                    allow_workspace_sprite=allow_workspace_sprite,
+                    effective_base=eff_base,
+                    data_uri_hits=css_data_hits,
+                ):
+                    if msg not in seen_style_msgs:
+                        seen_style_msgs.add(msg)
+                        _add_hz("SAFE-05", vec, target, hl, hc, msg)
+
+        if "style" in node.local_attrs:
+            for vec, msg, hl, hc in _scan_css_hazards(
+                node.local_attrs["style"], "style attribute", node.line, node.column,
+                allow_workspace_sprite=allow_workspace_sprite,
+                effective_base=eff_base,
+                data_uri_hits=css_data_hits,
+            ):
                 _add_hz("SAFE-05", vec, f"{target}[@style]", hl, hc, msg)
 
         for pres_attr in CSS_URL_PRESENTATION_ATTRS:
             if pres_attr in node.local_attrs:
                 pval = node.local_attrs[pres_attr]
                 if "url(" in pval.lower() or "\\" in pval or "expression(" in pval.lower():
-                    for vec, msg, hl, hc in _scan_css_hazards(f"{pres_attr}: {pval}", f"@{pres_attr}", node.line, node.column,
-                                                               allow_workspace_sprite=allow_workspace_sprite):
+                    for vec, msg, hl, hc in _scan_css_hazards(
+                        f"{pres_attr}: {pval}", f"@{pres_attr}", node.line, node.column,
+                        allow_workspace_sprite=allow_workspace_sprite,
+                        effective_base=eff_base,
+                        data_uri_hits=css_data_hits,
+                    ):
                         _add_hz("SAFE-05", vec, f"{target}[@{pres_attr}]", hl, hc, msg)
                 if pres_attr == "cursor" and "url(" in pval.lower():
                     _add_hz("SAFE-05", "css-cursor", f"{target}[@cursor]", node.line, node.column,
                             f"Forbidden cursor:url() on <{node.raw_tag}>.")
+
+        if mode in NEW_OUTPUT_MODES and css_data_hits:
+            for _duri, dl, dc in css_data_hits:
+                _block_new_data_uri(f"{target}[css-url]", dl, dc, "CSS data: URI")
 
         # 7. Active HTML/XHTML namespace check
         if node.ns and node.ns not in (SVG_NS, XLINK_NS, XML_NS, XMLNS_NS):
@@ -2609,6 +2930,7 @@ def _run_engineering_checks(
     min_size: Optional[float],
     embed_context: str,
     doc_stats: Dict[str, Any],
+    transform_max_depth: int,
     findings: List[Dict[str, Any]],
     checks_executed: List[str],
     checks_skipped: List[str],
@@ -2617,8 +2939,17 @@ def _run_engineering_checks(
     is_new = mode in NEW_OUTPUT_MODES
     seq = len(findings)
 
-    def _add(severity: str, layer: str, rule_id: str, code: str, target: str,
-             line: int, col: int, msg: str, risk: Optional[str] = None) -> None:
+    def _add(
+        severity: str,
+        layer: int,
+        rule_id: str,
+        code: str,
+        target: str,
+        line: int,
+        col: int,
+        msg: str,
+        risk: bool = False,
+    ) -> None:
         nonlocal seq
         seq += 1
         findings.append(make_finding(
@@ -2629,7 +2960,7 @@ def _run_engineering_checks(
     # ENG-01: Root xmlns declaration
     checks_executed.append("ENG-01")
     if root.ns != SVG_NS:
-        _add("Blocking", "B", "ENG-01", "MISSING_SVG_XMLNS", "<svg>",
+        _add("Blocking", 1, "ENG-01", "MISSING_SVG_XMLNS", "<svg>",
              root.line, root.column,
              f"Root <svg> missing canonical xmlns='{SVG_NS}' (found '{root.ns or 'none'}').")
 
@@ -2638,16 +2969,16 @@ def _run_engineering_checks(
     vb_raw = root.local_attrs.get("viewbox")
     vb = parse_viewbox(vb_raw)
     if vb_raw is None:
-        _add("Blocking", "B", "ENG-02", "MISSING_VIEWBOX", "<svg>",
+        _add("Blocking", 2, "ENG-02", "MISSING_VIEWBOX", "<svg>",
              root.line, root.column, "Root <svg> is missing a viewBox attribute.")
     elif vb is None or vb[2] <= 0 or vb[3] <= 0:
-        _add("Blocking", "B", "ENG-02", "INVALID_VIEWBOX", "<svg>",
+        _add("Blocking", 2, "ENG-02", "INVALID_VIEWBOX", "<svg>",
              root.line, root.column, f"Invalid or non-positive viewBox '{vb_raw}'.")
     else:
         w_raw = root.local_attrs.get("width", "").strip()
         h_raw = root.local_attrs.get("height", "").strip()
         if w_raw.endswith("%") or h_raw.endswith("%"):
-            _add("Advisory", "B", "ENG-02", "PERCENT_ROOT_DIMENSIONS", "<svg>",
+            _add("Advisory", 2, "ENG-02", "PERCENT_ROOT_DIMENSIONS", "<svg>",
                  root.line, root.column, "Root width/height uses percentage; verify host container sizing.")
         if w_raw and h_raw and not w_raw.endswith("%") and not h_raw.endswith("%"):
             wp = parse_css_length_px(w_raw)
@@ -2656,14 +2987,14 @@ def _run_engineering_checks(
                 ar_vb = vb[2] / vb[3]
                 ar_dim = wp / hp
                 if abs(ar_vb - ar_dim) / max(ar_vb, ar_dim) > 0.05:
-                    _add("Advisory", "B", "ENG-02", "ASPECT_RATIO_MISMATCH", "<svg>",
+                    _add("Advisory", 2, "ENG-02", "ASPECT_RATIO_MISMATCH", "<svg>",
                          root.line, root.column,
                          f"Root width/height ratio ({ar_dim:.2f}) diverges from viewBox ratio ({ar_vb:.2f}).")
 
     # ENG-03: Duplicate IDs
     checks_executed.append("ENG-03")
     for dup_id, dline, dcol in parsed.duplicate_ids:
-        _add("Blocking", "B", "ENG-03", "DUPLICATE_ID", f"#{dup_id}", dline, dcol,
+        _add("Blocking", 1, "ENG-03", "DUPLICATE_ID", f"#{dup_id}", dline, dcol,
              f"Duplicate id '{dup_id}' found in document.")
 
     # ENG-04: Namespace / xlink:href compatibility
@@ -2674,19 +3005,19 @@ def _run_engineering_checks(
         for n in parsed.nodes for prefix, uri in n.ns_bindings
     )
     if has_xlink_attr and not has_xlink_ns_decl:
-        _add("Blocking", "B", "ENG-04", "MISSING_XLINK_XMLNS", "<svg>",
+        _add("Blocking", 1, "ENG-04", "MISSING_XLINK_XMLNS", "<svg>",
              root.line, root.column, f"Document uses xlink:* attributes without declaring xmlns:xlink='{XLINK_NS}'.")
     if baseline == "strict11":
         for n in parsed.nodes:
             if n.plain_href is not None and n.xlink_href is None and n.tag in REF_ELEMENTS | frozenset({"a", "image"}):
-                _add("Blocking", "B", "ENG-04", "BARE_HREF_IN_STRICT11", n.xml_id or n.raw_tag,
+                _add("Blocking", 1, "ENG-04", "BARE_HREF_IN_STRICT11", n.xml_id or n.raw_tag,
                      n.line, n.column, f"Bare href on <{n.raw_tag}> violates strict11 baseline; use xlink:href.")
 
     # ENG-05: Dual-href parity (xlink:href vs href)
     checks_executed.append("ENG-05")
     for n in parsed.nodes:
         if n.xlink_href is not None and n.plain_href is not None and n.xlink_href != n.plain_href:
-            _add("Blocking", "B", "ENG-05", "DUAL_HREF_MISMATCH", n.xml_id or n.raw_tag,
+            _add("Blocking", 1, "ENG-05", "DUAL_HREF_MISMATCH", n.xml_id or n.raw_tag,
                  n.line, n.column,
                  f"Conflicting xlink:href='{n.xlink_href}' and href='{n.plain_href}' on <{n.raw_tag}>.")
 
@@ -2698,22 +3029,22 @@ def _run_engineering_checks(
         for ref_type, ref_val, _w, attr_name in _node_reference_edges(n, parsed.css_rules, allow_workspace_sprite=False):
             if ref_type == "fragment":
                 if ref_val not in parsed.id_map:
-                    _add("Blocking", "B", "ENG-06", "DANGLING_FRAGMENT_REF", f"{target}[@{attr_name}]",
+                    _add("Blocking", 1, "ENG-06", "DANGLING_FRAGMENT_REF", f"{target}[@{attr_name}]",
                          n.line, n.column, f"Internal reference '#{ref_val}' in {attr_name} does not match any element id.")
                 elif n.tag == "use":
                     t_node = parsed.nodes[parsed.id_map[ref_val]]
                     if t_node.tag not in SVG_COMPATIBLE_USE_TARGETS:
-                        _add("Blocking", "B", "ENG-07", "INVALID_USE_TARGET", target,
+                        _add("Blocking", 1, "ENG-07", "INVALID_USE_TARGET", target,
                              n.line, n.column, f"<use> references incompatible element <{t_node.raw_tag}> (#{ref_val}).")
 
     # ENG-08: Empty paint servers / degenerate defs
     checks_executed.append("ENG-08")
     for n in parsed.nodes:
         if n.tag in ("lineargradient", "radialgradient") and not n.children and not n.xlink_href and not n.plain_href:
-            _add("Advisory", "B", "ENG-08", "EMPTY_GRADIENT", n.xml_id or n.raw_tag,
+            _add("Advisory", 2, "ENG-08", "EMPTY_GRADIENT", n.xml_id or n.raw_tag,
                  n.line, n.column, f"Gradient <{n.raw_tag}> has no <stop> children and no href inheritance.")
         elif n.tag == "clippath" and not n.children:
-            _add("Advisory", "B", "ENG-08", "EMPTY_CLIPPATH", n.xml_id or n.raw_tag,
+            _add("Advisory", 2, "ENG-08", "EMPTY_CLIPPATH", n.xml_id or n.raw_tag,
                  n.line, n.column, f"clipPath '{n.xml_id or n.raw_tag}' has no clipping shapes.")
 
     # ENG-09: Deprecated / malformed path commands
@@ -2722,12 +3053,12 @@ def _run_engineering_checks(
         if n.tag == "path" and "d" in n.local_attrs:
             d = n.local_attrs["d"].strip()
             if not d:
-                _add("Advisory", "B", "ENG-09", "EMPTY_PATH_DATA", n.xml_id or n.raw_tag,
+                _add("Advisory", 2, "ENG-09", "EMPTY_PATH_DATA", n.xml_id or n.raw_tag,
                      n.line, n.column, "Path element has empty 'd' attribute.")
             else:
                 _cmds, malformed = tokenize_path_d(d)
                 if malformed:
-                    _add("Blocking", "B", "ENG-09", "MALFORMED_PATH_DATA", n.xml_id or n.raw_tag,
+                    _add("Blocking", 2, "ENG-09", "MALFORMED_PATH_DATA", n.xml_id or n.raw_tag,
                          n.line, n.column, "Path 'd' attribute contains malformed syntax or non-finite coordinates.")
 
     # ENG-10: Minimum stroke width & tiny detail readability check
@@ -2744,7 +3075,7 @@ def _run_engineering_checks(
                     if sw_px is not None and sw_px > 0:
                         rendered_sw = sw_px if props.get("vector-effect") == "non-scaling-stroke" else sw_px * scale
                         if rendered_sw < 0.75:
-                            _add("Advisory", "B", "ENG-10", "THIN_STROKE_AT_MIN_SIZE", n.xml_id or n.raw_tag,
+                            _add("Advisory", 2, "ENG-10", "THIN_STROKE_AT_MIN_SIZE", n.xml_id or n.raw_tag,
                                  n.line, n.column,
                                  f"Stroke width {sw_px} renders at {rendered_sw:.2f}px at min_size={min_size}px (<0.75px).")
 
@@ -2755,24 +3086,29 @@ def _run_engineering_checks(
             props = _effective_node_props(n, parsed.css_rules)
             ff = props.get("font-family", "")
             if is_new and profile == "p1":
-                _add("Advisory", "B", "ENG-11", "LIVE_TEXT_IN_ICON_PROFILE", n.xml_id or n.raw_tag,
-                     n.line, n.column, "Live <text> in p1 icon profile may shift across OS fonts; consider outlining.")
+                _add("Advisory", 2, "ENG-11", "LIVE_TEXT_IN_ICON_PROFILE", n.xml_id or n.raw_tag,
+                     n.line, n.column, "Live <text> in p1 icon profile may shift across OS fonts; consider outlining.",
+                     risk=True)
             elif ff and not any(g in ff.lower() for g in ("sans-serif", "serif", "monospace", "system-ui")):
-                _add("Advisory", "B", "ENG-11", "UNFALLBACKED_FONT_FAMILY", n.xml_id or n.raw_tag,
-                     n.line, n.column, f"font-family '{ff}' lacks a generic fallback family.")
+                _add("Advisory", 2, "ENG-11", "UNFALLBACKED_FONT_FAMILY", n.xml_id or n.raw_tag,
+                     n.line, n.column, f"font-family '{ff}' lacks a generic fallback family.", risk=True)
 
-    # ENG-12: Editorial / vendor namespaces (Blocking in new output, Advisory in preserve/edit)
+    # ENG-12: Editorial / vendor namespaces & transform nesting depth
     checks_executed.append("ENG-12")
     if parsed.editor_namespaces:
         sev = "Blocking" if is_new else "Advisory"
         for ns_uri in parsed.editor_namespaces:
-            _add(sev, "B", "ENG-12", "VENDOR_NAMESPACE", "<svg>",
+            _add(sev, 2, "ENG-12", "VENDOR_NAMESPACE", "<svg>",
                  root.line, root.column, f"Non-SVG vendor namespace '{ns_uri}' declared.")
+    if is_new and transform_max_depth > 2:
+        _add("Blocking", 2, "ENG-12", "EXCESSIVE_TRANSFORM_DEPTH", "<svg>",
+             root.line, root.column,
+             f"Transform nesting depth ({transform_max_depth}) exceeds ceiling of 2 in newly authored output mode '{mode}'.")
 
-    # ENG-13: Inline XML comments / metadata hygiene (PRES-01 advisory in existing mode)
+    # ENG-13: Inline XML comments / metadata hygiene
     checks_executed.append("ENG-13")
     if parsed.comments and is_new:
-        _add("Advisory", "B", "ENG-13", "XML_COMMENTS_PRESENT", "<svg>",
+        _add("Advisory", 2, "ENG-13", "XML_COMMENTS_PRESENT", "<svg>",
              parsed.comments[0][1], parsed.comments[0][2],
              f"{len(parsed.comments)} XML comment(s) present in newly authored SVG.")
 
@@ -2782,14 +3118,14 @@ def _run_engineering_checks(
         for n in parsed.nodes:
             props = _effective_node_props(n, parsed.css_rules)
             if "mix-blend-mode" in props:
-                _add("Advisory", "B", "ENG-14", "STRICT11_MIX_BLEND_MODE", n.xml_id or n.raw_tag,
-                     n.line, n.column, "mix-blend-mode is not supported in SVG 1.1 renderers.")
+                _add("Advisory", 2, "ENG-14", "STRICT11_MIX_BLEND_MODE", n.xml_id or n.raw_tag,
+                     n.line, n.column, "mix-blend-mode is not supported in SVG 1.1 renderers.", risk=True)
             if props.get("vector-effect") == "non-scaling-stroke":
-                _add("Advisory", "B", "ENG-14", "STRICT11_VECTOR_EFFECT", n.xml_id or n.raw_tag,
-                     n.line, n.column, "vector-effect='non-scaling-stroke' is an SVG Tiny/2 feature.")
+                _add("Advisory", 2, "ENG-14", "STRICT11_VECTOR_EFFECT", n.xml_id or n.raw_tag,
+                     n.line, n.column, "vector-effect='non-scaling-stroke' is an SVG Tiny/2 feature.", risk=True)
             if "transform-origin" in n.local_attrs or "transform-origin" in props:
-                _add("Advisory", "B", "ENG-14", "STRICT11_TRANSFORM_ORIGIN", n.xml_id or n.raw_tag,
-                     n.line, n.column, "transform-origin CSS property is unreliable in SVG 1.1 renderers.")
+                _add("Advisory", 2, "ENG-14", "STRICT11_TRANSFORM_ORIGIN", n.xml_id or n.raw_tag,
+                     n.line, n.column, "transform-origin CSS property is unreliable in SVG 1.1 renderers.", risk=True)
 
     # ENG-15: Accessibility metadata per embed_context
     checks_executed.append("ENG-15")
@@ -2802,22 +3138,22 @@ def _run_engineering_checks(
 
     if embed_context == "inline-informative":
         if not (has_title or aria_label or aria_labelledby):
-            _add("Blocking" if is_new else "Advisory", "B", "ENG-15", "MISSING_ACCESSIBLE_NAME", "<svg>",
+            _add("Blocking" if is_new else "Advisory", 2, "ENG-15", "MISSING_ACCESSIBLE_NAME", "<svg>",
                  root.line, root.column, "inline-informative SVG requires <title>, aria-label, or aria-labelledby.")
         if role != "img":
-            _add("Advisory", "B", "ENG-15", "MISSING_ROLE_IMG", "<svg>",
+            _add("Advisory", 2, "ENG-15", "MISSING_ROLE_IMG", "<svg>",
                  root.line, root.column, "inline-informative SVG should declare role='img'.")
     elif embed_context == "inline-decorative":
         if aria_hidden != "true":
-            _add("Advisory", "B", "ENG-15", "DECORATIVE_MISSING_ARIA_HIDDEN", "<svg>",
+            _add("Advisory", 2, "ENG-15", "DECORATIVE_MISSING_ARIA_HIDDEN", "<svg>",
                  root.line, root.column, "inline-decorative SVG should declare aria-hidden='true'.")
     elif embed_context == "inline-schematic":
         if not (has_title and has_desc):
-            _add("Advisory", "B", "ENG-15", "SCHEMATIC_A11Y_INCOMPLETE", "<svg>",
+            _add("Advisory", 2, "ENG-15", "SCHEMATIC_A11Y_INCOMPLETE", "<svg>",
                  root.line, root.column, "inline-schematic SVG should include both <title> and <desc>.")
     elif embed_context == "standalone":
         if not has_title:
-            _add("Advisory", "B", "ENG-15", "MISSING_TITLE", "<svg>",
+            _add("Advisory", 2, "ENG-15", "MISSING_TITLE", "<svg>",
                  root.line, root.column, "Standalone SVG lacks a root <title> element.")
 
     # ENG-16: Object-bounding-box / filter / gradient unit sanity
@@ -2827,7 +3163,7 @@ def _run_engineering_checks(
             if n.tag == tag_name:
                 val = n.local_attrs.get(attr_name, default_val).strip()
                 if val not in ("objectBoundingBox", "userSpaceOnUse"):
-                    _add("Blocking", "B", "ENG-16", "INVALID_COORDINATE_UNITS", n.xml_id or n.raw_tag,
+                    _add("Blocking", 2, "ENG-16", "INVALID_COORDINATE_UNITS", n.xml_id or n.raw_tag,
                          n.line, n.column, f"Invalid {attr_name}='{val}' on <{n.raw_tag}>.")
 
     # VIS-03: Zero-size / collapsed bbox on vertical or horizontal lines referencing objectBoundingBox servers
@@ -2859,22 +3195,21 @@ def _run_engineering_checks(
                             val = props.get(p, "")
                             for u in extract_css_urls(val):
                                 if u.startswith("#") and u[1:] in obb_ids:
-                                    _add("Blocking", "B", "VIS-03", "OBB_DEGENERATE_TARGET",
+                                    _add("Blocking", 2, "VIS-03", "OBB_DEGENERATE_TARGET",
                                          n.xml_id or n.raw_tag, n.line, n.column,
                                          f"Axis-aligned <line> has zero bbox width/height while referencing objectBoundingBox '{u}'.")
 
     # VIS-04: Root overflow & clipping risk advisory
     checks_executed.append("VIS-04")
     if root.local_attrs.get("overflow", "").lower() == "visible":
-        _add("Advisory", "B", "VIS-04", "ROOT_OVERFLOW_VISIBLE", "<svg>",
-             root.line, root.column, "Root overflow='visible' may bleed beyond host layout bounds.")
+        _add("Advisory", 2, "VIS-04", "ROOT_OVERFLOW_VISIBLE", "<svg>",
+             root.line, root.column, "Root overflow='visible' may bleed beyond host layout bounds.", risk=True)
 
     # QUAL-02: Deterministic WCAG contrast check on concrete solid color pairs
     checks_executed.append("QUAL-02")
     root_props = _effective_node_props(root, parsed.css_rules)
     bg_rgb = _parse_concrete_rgb(root_props.get("background-color"))
     if bg_rgb is None:
-        # Look for first full-bleed background <rect>
         for cid in root.children:
             cn = parsed.nodes[cid]
             if cn.tag == "rect" and vb is not None:
@@ -2890,23 +3225,22 @@ def _run_engineering_checks(
     if bg_rgb is not None:
         for n in parsed.nodes:
             if n.tag in ("text", "path", "circle", "rect"):
-                # Skip background rect itself if same color
                 props = _effective_node_props(n, parsed.css_rules)
                 fg_rgb = _parse_concrete_rgb(props.get("fill"))
                 if fg_rgb is not None and fg_rgb != bg_rgb:
                     ratio = _contrast_ratio(fg_rgb, bg_rgb)
                     threshold = 4.5 if n.tag == "text" else 3.0
                     if ratio < threshold:
-                        _add("Advisory", "B", "QUAL-02", "LOW_COLOR_CONTRAST", n.xml_id or n.raw_tag,
+                        _add("Advisory", 2, "QUAL-02", "LOW_COLOR_CONTRAST", n.xml_id or n.raw_tag,
                              n.line, n.column,
                              f"Concrete color contrast {ratio:.2f}:1 is below WCAG threshold {threshold:.1f}:1.")
     else:
         checks_skipped.append("QUAL-02 (no concrete background color resolved)")
 
-    # PRES-04: Raster data URI presence note
+    # PRES-04: Raster data URI presence note (in existing-asset modes)
     checks_executed.append("PRES-04")
-    if doc_stats["raster_data_count"] > 0:
-        _add("Advisory", "B", "PRES-04", "EMBEDDED_RASTER_DATA", "<image>",
+    if doc_stats["raster_data_count"] > 0 and not is_new:
+        _add("Advisory", 2, "PRES-04", "EMBEDDED_RASTER_DATA", "<image>",
              root.line, root.column,
              f"{doc_stats['raster_data_count']} verified embedded raster data URI(s) ({doc_stats['raster_data_bytes']} bytes).")
 
@@ -2922,15 +3256,15 @@ def _compute_verdict_and_exit(
     findings: Sequence[Dict[str, Any]],
     hazards: Sequence[Dict[str, Any]],
 ) -> Tuple[str, str, int, str]:
-    """Return (status, asset_audit_verdict, exit_code, outcome_state)."""
+    """Return (status, asset_audit_verdict, exit_code, canonical_outcome_state)."""
     has_blocking_defect = any(f.get("severity") == "Blocking" for f in findings)
     has_hazard = len(hazards) > 0
     if has_blocking_defect and has_hazard:
-        return "HAZARD_DETECTED", "DEFECTS_AND_HAZARDS", EXIT_FINDINGS, "HAZARD_BLOCKED"
+        return "DEFECTS_AND_HAZARDS", "DEFECTS_AND_HAZARDS", EXIT_FINDINGS, "FAILED_VERIFICATION"
     if has_hazard:
-        return "HAZARD_DETECTED", "HAZARD_DETECTED", EXIT_FINDINGS, "HAZARD_BLOCKED"
+        return "HAZARD_DETECTED", "HAZARD_DETECTED", EXIT_FINDINGS, "FAILED_VERIFICATION"
     if has_blocking_defect:
-        return "DEFECTS_FOUND", "DEFECTS_FOUND", EXIT_FINDINGS, "DEFECTS_FOUND"
+        return "DEFECTS_FOUND", "DEFECTS_FOUND", EXIT_FINDINGS, "FAILED_VERIFICATION"
     return "OK", "CLEAN", EXIT_OK, "VERIFIED_WITH_CAPABILITY_GAPS"
 
 
@@ -2940,31 +3274,38 @@ def _blocked_envelope(
     *,
     file_label: str = "",
     input_sha256: Optional[str] = None,
+    input_bytes: Optional[int] = None,
     resolved_baseline: str = "modern",
     profile: str = "p1",
     mode: str = "audit",
+    min_size_px: float = 16.0,
     embed_context: str = "unknown",
 ) -> Dict[str, Any]:
-    env = build_base_envelope(
+    rule_id = "INP-01" if exc.error_code == "TYPE_MISMATCH" else "SAFE-01"
+    return build_base_envelope(
         subcommand,
         status="BLOCKED_PRECONDITION" if exc.exit_code == EXIT_BLOCKED else "DEFECTS_FOUND",
         error_code=exc.error_code,
         exit_code=exc.exit_code,
         resolved_baseline=resolved_baseline,
         asset_audit_verdict=None if exc.exit_code == EXIT_BLOCKED else "DEFECTS_FOUND",
-        outcome_state="BLOCKED_PRECONDITION" if exc.exit_code == EXIT_BLOCKED else "DEFECTS_FOUND",
+        outcome_state="BLOCKED_PRECONDITION" if exc.exit_code == EXIT_BLOCKED else "FAILED_VERIFICATION",
         file_label=file_label or exc.file_label,
         input_sha256=input_sha256,
+        encoding={"detected": "unknown", "bytes": input_bytes} if input_bytes is not None else None,
         context={
             "profile": profile,
+            "baseline": resolved_baseline,
             "mode": mode,
+            "min_size_px": min_size_px,
             "embed_context": embed_context,
             "runtime_capabilities": _runtime_security_capabilities(),
         },
+        cycle_chain=exc.cycle_chain,
         findings=[
             make_finding(
-                "PRE-001", "Blocking", "B",
-                "INP-01" if exc.error_code == "TYPE_MISMATCH" else "SAFE-01",
+                "PRE-001", "Blocking", 1,
+                rule_id,
                 exc.error_code, exc.error_code,
                 exc.target or (file_label or "<input>"),
                 file_label or exc.file_label,
@@ -2972,7 +3313,6 @@ def _blocked_envelope(
             )
         ],
     )
-    return env
 
 
 def audit_svg_bytes(
@@ -3031,6 +3371,7 @@ def audit_svg_bytes(
         else:
             checks_skipped.append("OD-07-sprites (no --workspace-root supplied)")
 
+        tf_depth = _compute_transform_max_depth(parsed)
         _run_engineering_checks(
             parsed, file_label,
             profile=profile,
@@ -3039,52 +3380,61 @@ def audit_svg_bytes(
             min_size=min_size,
             embed_context=embed_context,
             doc_stats=doc_stats,
+            transform_max_depth=tf_depth,
             findings=findings,
             checks_executed=checks_executed,
             checks_skipped=checks_skipped,
         )
 
-        # Keep clean check list order without duplicates
         checks_executed = list(dict.fromkeys(checks_executed))
         checks_skipped = list(dict.fromkeys(checks_skipped))
         status, verdict, exit_code, outcome_state = _compute_verdict_and_exit(findings, hazards)
         root = parsed.nodes[parsed.root_idx]
         vb = parse_viewbox(root.local_attrs.get("viewbox"))
+        min_size_px = float(min_size) if min_size is not None else (
+            float(min(vb[2], vb[3])) if (vb is not None and vb[2] > 0 and vb[3] > 0) else 16.0
+        )
+        quarantine_req = bool(hazards or doc_stats["has_benign_smil"] or doc_stats["has_unsafe_cdata"])
         ast_summary = {
-            "element_count": len(parsed.nodes),
-            "expanded_elements": expanded,
+            "ast_elements": len(parsed.nodes),
+            "expanded_elements_estimate": expanded,
             "max_ref_depth": max_ref_depth,
-            "unique_ids": len(parsed.id_map),
+            "defined_ids_count": len(parsed.id_map),
+            "defined_ids": sorted(parsed.id_map.keys()),
             "duplicate_id_count": len(parsed.duplicate_ids),
+            "transform_max_depth": tf_depth,
+            "editor_namespaces": parsed.editor_namespaces,
+            "raster_images_count": doc_stats["raster_data_count"],
+            "raster_data_bytes": doc_stats["raster_data_bytes"],
+            "doctype_virtually_stripped": parsed.dtd_stripped,
+            "viewBox": list(vb) if vb is not None else None,
+            "width": root.local_attrs.get("width"),
+            "height": root.local_attrs.get("height"),
             "comment_count": len(parsed.comments),
             "processing_instruction_count": len(parsed.processing_instructions),
             "has_cdata": parsed.has_cdata,
-            "viewBox": list(vb) if vb is not None else None,
-            "root_width": root.local_attrs.get("width"),
-            "root_height": root.local_attrs.get("height"),
-            "editor_namespaces": parsed.editor_namespaces,
-            "raster_data_count": doc_stats["raster_data_count"],
-            "raster_data_bytes": doc_stats["raster_data_bytes"],
+            "preview_quarantine_required": quarantine_req,
             "input_bytes": len(raw_bytes),
         }
         return build_base_envelope(
             "check",
             status=status,
-            error_code=None,
+            error_code="CIRCULAR_REFERENCE" if unexpanded_only else None,
             exit_code=exit_code,
             resolved_baseline=resolved_baseline,
             asset_audit_verdict=verdict,
             outcome_state=outcome_state,
-            preview_quarantine_required=bool(hazards),
+            preview_quarantine_required=quarantine_req,
             file_label=file_label,
             input_sha256=parsed.input_sha256,
             dtd_stripped=parsed.dtd_stripped,
-            encoding=parsed.encoding,
+            encoding={"detected": parsed.encoding, "bytes": len(raw_bytes)},
             context={
                 "profile": profile,
+                "baseline": resolved_baseline,
                 "mode": mode,
+                "min_size_px": min_size_px,
                 "embed_context": embed_context,
-                "min_size": min_size,
                 "workspace_root": workspace_root,
                 "allow_w3c_doctype_strip": allow_w3c_doctype_strip,
                 "runtime_capabilities": _runtime_security_capabilities(),
@@ -3103,9 +3453,11 @@ def audit_svg_bytes(
             "check", exc,
             file_label=file_label,
             input_sha256=input_sha256,
+            input_bytes=len(raw_bytes),
             resolved_baseline=resolved_baseline,
             profile=profile,
             mode=mode,
+            min_size_px=float(min_size) if min_size is not None else 16.0,
             embed_context=embed_context,
         )
 
@@ -3129,6 +3481,7 @@ def audit_svg_file(
             resolved_baseline=resolve_baseline(kwargs.get("baseline", "auto"), kwargs.get("profile", "p1")),
             profile=kwargs.get("profile", "p1"),
             mode=kwargs.get("mode", "audit"),
+            min_size_px=float(kwargs["min_size"]) if kwargs.get("min_size") is not None else 16.0,
             embed_context=kwargs.get("embed_context", "unknown"),
         )
     return audit_svg_bytes(
@@ -3144,12 +3497,14 @@ def outline_svg(
     raw_bytes: bytes,
     file_label: str = "<stdin>",
     *,
+    workspace_root: Optional[str] = None,
     allow_w3c_doctype_strip: bool = False,
     max_bytes: int = MAX_INPUT_BYTES,
     timeout_ms: int = PARSE_TIMEOUT_MS,
 ) -> Dict[str, Any]:
-    """Return compact AST element outline without dumping full attribute payloads."""
+    """Return compact AST element outline after enforcing INP-01 and SAFE-01/02/05/07 security checks."""
     deadline = time.monotonic() + (max(100, timeout_ms) / 1000.0)
+    input_sha256 = hashlib.sha256(raw_bytes).hexdigest()
     try:
         parsed = parse_svg_bytes(
             raw_bytes, file_label,
@@ -3157,6 +3512,27 @@ def outline_svg(
             max_bytes=max_bytes,
             deadline=deadline,
         )
+        _check_viewport_and_filter_bounds(parsed, file_label)
+        findings: List[Dict[str, Any]] = []
+        hazards: List[Dict[str, Any]] = []
+        sprites_checked: List[Dict[str, Any]] = []
+        allow_sprites = workspace_root is not None
+        doc_stats = _scan_doc_security_hazards(
+            parsed, file_label, hazards, findings,
+            mode="audit", allow_workspace_sprite=allow_sprites,
+        )
+        expanded, max_ref_depth, unexpanded_only, cycle_chain, _doc_map = _resolve_sprite_graph_and_dp(
+            parsed,
+            root_file_key=file_label,
+            workspace_root=workspace_root,
+            allow_w3c_doctype_strip=allow_w3c_doctype_strip,
+            unexpanded_ast_on_cycle=False,
+            deadline=deadline,
+            findings=findings,
+            hazards=hazards,
+            sprites_checked=sprites_checked,
+        )
+
         outline_nodes: List[Dict[str, Any]] = []
         depth_map: Dict[int, int] = {}
         for n in parsed.nodes:
@@ -3175,29 +3551,61 @@ def outline_svg(
                 "attr_names": sorted(n.local_attrs.keys()),
             })
         root = parsed.nodes[parsed.root_idx]
+        vb = parse_viewbox(root.local_attrs.get("viewbox"))
+        tf_depth = _compute_transform_max_depth(parsed)
+        has_hz = len(hazards) > 0
+        status = "HAZARD_DETECTED" if has_hz else "OK"
+        verdict = "HAZARD_DETECTED" if has_hz else "CLEAN"
+        exit_code = EXIT_FINDINGS if has_hz else EXIT_OK
+        outcome = "FAILED_VERIFICATION" if has_hz else "VERIFIED_WITH_CAPABILITY_GAPS"
+        quarantine_req = bool(hazards or doc_stats["has_benign_smil"] or doc_stats["has_unsafe_cdata"])
         env = build_base_envelope(
             "outline",
-            status="OK",
+            status=status,
             error_code=None,
-            exit_code=EXIT_OK,
+            exit_code=exit_code,
             resolved_baseline="modern",
-            asset_audit_verdict="CLEAN",
-            outcome_state="VERIFIED_WITH_CAPABILITY_GAPS",
+            asset_audit_verdict=verdict,
+            outcome_state=outcome,
+            preview_quarantine_required=quarantine_req,
             file_label=file_label,
             input_sha256=parsed.input_sha256,
             dtd_stripped=parsed.dtd_stripped,
-            encoding=parsed.encoding,
+            encoding={"detected": parsed.encoding, "bytes": len(raw_bytes)},
             ast_summary={
-                "element_count": len(parsed.nodes),
-                "unique_ids": len(parsed.id_map),
-                "viewBox": list(vb) if (vb := parse_viewbox(root.local_attrs.get("viewbox"))) is not None else None,
+                "ast_elements": len(parsed.nodes),
+                "expanded_elements_estimate": expanded,
+                "max_ref_depth": max_ref_depth,
+                "defined_ids_count": len(parsed.id_map),
+                "defined_ids": sorted(parsed.id_map.keys()),
+                "duplicate_id_count": len(parsed.duplicate_ids),
+                "transform_max_depth": tf_depth,
+                "editor_namespaces": parsed.editor_namespaces,
+                "raster_images_count": doc_stats["raster_data_count"],
+                "raster_data_bytes": doc_stats["raster_data_bytes"],
+                "doctype_virtually_stripped": parsed.dtd_stripped,
+                "viewBox": list(vb) if vb is not None else None,
+                "width": root.local_attrs.get("width"),
+                "height": root.local_attrs.get("height"),
+                "preview_quarantine_required": quarantine_req,
+                "input_bytes": len(raw_bytes),
             },
-            checks_executed=["INP-01", "SAFE-01", "OUTLINE"],
+            unexpanded_ast_only=unexpanded_only,
+            cycle_chain=cycle_chain,
+            findings=findings,
+            hazards=hazards,
+            sprites_checked=sprites_checked,
+            checks_executed=["INP-01", "SAFE-01", "SAFE-02", "SAFE-05", "SAFE-07", "OUTLINE"],
         )
+        env["hazards_count"] = len(hazards)
         env["outline"] = outline_nodes
         return env
     except AuditAbort as exc:
-        return _blocked_envelope("outline", exc, file_label=file_label, input_sha256=hashlib.sha256(raw_bytes).hexdigest())
+        env = _blocked_envelope(
+            "outline", exc, file_label=file_label, input_sha256=input_sha256, input_bytes=len(raw_bytes),
+        )
+        env["hazards_count"] = 0
+        return env
 
 
 def _canonical_node_signature(node: ASTNode) -> Dict[str, Any]:
@@ -3206,11 +3614,12 @@ def _canonical_node_signature(node: ASTNode) -> Dict[str, Any]:
         "ns": node.ns,
         "id": node.xml_id or None,
         "attrs": {k: v for k, v in sorted(node.local_attrs.items())},
-        "text": "".join(node.text_parts).strip(),
+        "text": "".join(node.non_cdata_text_parts).strip(),
+        "cdata": [c[0] for c in node.cdata_parts],
     }
 
 
-def _node_key(parsed: ParsedSVG, node: ASTNode, sibling_ordinal: int) -> str:
+def _node_key(node: ASTNode, sibling_ordinal: int) -> str:
     if node.xml_id:
         return f"id:{node.xml_id}"
     return f"pos:{node.tag}[{sibling_ordinal}]"
@@ -3219,19 +3628,24 @@ def _node_key(parsed: ParsedSVG, node: ASTNode, sibling_ordinal: int) -> str:
 def _flatten_keyed_tree(parsed: ParsedSVG) -> Dict[str, Dict[str, Any]]:
     out: Dict[str, Dict[str, Any]] = {}
 
-    def _walk(nid: int, path_prefix: str, ordinal: int) -> None:
+    def _walk(nid: int, path_prefix: str, key: str) -> None:
         node = parsed.nodes[nid]
-        key = _node_key(parsed, node, ordinal)
         full_path = f"{path_prefix}/{key}" if path_prefix else key
         out[full_path] = _canonical_node_signature(node)
         seen_tags: Dict[str, int] = {}
+        seen_child_keys: Dict[str, int] = {}
         for cid in node.children:
-            ctag = parsed.nodes[cid].tag
-            ord_i = seen_tags.get(ctag, 0)
-            seen_tags[ctag] = ord_i + 1
-            _walk(cid, full_path, ord_i)
+            cnode = parsed.nodes[cid]
+            ord_i = seen_tags.get(cnode.tag, 0)
+            seen_tags[cnode.tag] = ord_i + 1
+            base_k = _node_key(cnode, ord_i)
+            occ = seen_child_keys.get(base_k, 0) + 1
+            seen_child_keys[base_k] = occ
+            unique_k = base_k if occ == 1 else f"{base_k}#{occ}"
+            _walk(cid, full_path, unique_k)
 
-    _walk(parsed.root_idx, "", 0)
+    root_node = parsed.nodes[parsed.root_idx]
+    _walk(parsed.root_idx, "", _node_key(root_node, 0))
     return out
 
 
@@ -3246,7 +3660,7 @@ def diff_svgs(
     max_bytes: int = MAX_INPUT_BYTES,
     timeout_ms: int = PARSE_TIMEOUT_MS,
 ) -> Dict[str, Any]:
-    """Compare baseline and candidate SVGs structurally (AST, text nodes, comments) plus line diff."""
+    """Compare baseline and candidate SVGs structurally (AST, text, CDATA, PIs, comments) plus line diff."""
     deadline = time.monotonic() + (max(100, timeout_ms) / 1000.0)
     b_sha = hashlib.sha256(baseline_bytes).hexdigest()
     c_sha = hashlib.sha256(candidate_bytes).hexdigest()
@@ -3260,14 +3674,31 @@ def diff_svgs(
             allow_w3c_doctype_strip=allow_w3c_doctype_strip, max_bytes=max_bytes, deadline=deadline,
         )
     except AuditAbort as exc:
-        return _blocked_envelope("diff", exc, file_label=candidate_label, input_sha256=c_sha)
+        return _blocked_envelope(
+            "diff", exc, file_label=candidate_label, input_sha256=c_sha, input_bytes=len(candidate_bytes),
+        )
+
+    base_audit_res = audit_svg_bytes(
+        baseline_bytes, baseline_label,
+        allow_w3c_doctype_strip=allow_w3c_doctype_strip, max_bytes=max_bytes, timeout_ms=timeout_ms,
+    )
+    cand_audit_res = audit_svg_bytes(
+        candidate_bytes, candidate_label,
+        allow_w3c_doctype_strip=allow_w3c_doctype_strip, max_bytes=max_bytes, timeout_ms=timeout_ms,
+    )
 
     base_map = _flatten_keyed_tree(base_p)
     cand_map = _flatten_keyed_tree(cand_p)
     all_keys = sorted(set(base_map.keys()) | set(cand_map.keys()))
     mutations: List[Dict[str, Any]] = []
     out_of_scope: List[Dict[str, Any]] = []
-    allowed_set = set(change_set_targets or ())
+    allowed_tokens: List[str] = []
+    for raw_tok in (change_set_targets or ()):
+        for part in raw_tok.split(","):
+            s = part.strip()
+            if s:
+                allowed_tokens.append(s)
+    allowed_set = set(allowed_tokens)
 
     def _is_in_scope(key_path: str, node_id: Optional[str]) -> bool:
         if not allowed_set:
@@ -3286,7 +3717,7 @@ def diff_svgs(
             continue
         nid = (cv or bv or {}).get("id")
         if bv is None:
-            rec = {"type": "added", "path": k, "id": nid, "candidate": cv}
+            rec: Dict[str, Any] = {"type": "added", "path": k, "id": nid, "candidate": cv}
         elif cv is None:
             rec = {"type": "removed", "path": k, "id": nid, "baseline": bv}
         else:
@@ -3295,12 +3726,14 @@ def diff_svgs(
                 if bv["attrs"].get(ak) != cv["attrs"].get(ak)
             )
             text_changed = bv["text"] != cv["text"]
+            cdata_changed = bv["cdata"] != cv["cdata"]
             rec = {
                 "type": "modified",
                 "path": k,
                 "id": nid,
                 "changed_attrs": changed_attrs,
                 "text_changed": text_changed,
+                "cdata_changed": cdata_changed,
             }
         mutations.append(rec)
         if allowed_set and not _is_in_scope(k, nid):
@@ -3315,6 +3748,15 @@ def diff_svgs(
         if allowed_set:
             out_of_scope.append(rec)
 
+    base_pis = [(t, d) for t, d, _, _ in base_p.processing_instructions]
+    cand_pis = [(t, d) for t, d, _, _ in cand_p.processing_instructions]
+    pis_changed = base_pis != cand_pis
+    if pis_changed:
+        rec = {"type": "pi_changed", "path": "#processing-instructions", "id": None}
+        mutations.append(rec)
+        if allowed_set:
+            out_of_scope.append(rec)
+
     line_diff = list(difflib.unified_diff(
         base_p.text.splitlines(),
         cand_p.text.splitlines(),
@@ -3322,7 +3764,11 @@ def diff_svgs(
         tofile=candidate_label,
         lineterm="",
     ))
-    changed_lines = sum(1 for ln in line_diff if (ln.startswith("+") or ln.startswith("-")) and not ln.startswith("+++") and not ln.startswith("---"))
+    changed_lines_list = [
+        ln for ln in line_diff
+        if (ln.startswith("+") or ln.startswith("-")) and not ln.startswith("+++") and not ln.startswith("---")
+    ]
+    changed_lines = len(changed_lines_list)
     ast_identical = len(mutations) == 0
     identical_bytes = b_sha == c_sha
 
@@ -3330,7 +3776,7 @@ def diff_svgs(
     if out_of_scope:
         for i, m in enumerate(out_of_scope, 1):
             findings.append(make_finding(
-                f"DIFF-{i:03d}", "Blocking", "B", "PRES-02", "OUT_OF_SCOPE_MUTATION",
+                f"DIFF-{i:03d}", "Blocking", 1, "PRES-02", "OUT_OF_SCOPE_MUTATION",
                 None, m["path"], candidate_label, None, None,
                 f"Out-of-scope mutation ({m['type']}) detected outside authorized change set.",
             ))
@@ -3345,34 +3791,59 @@ def diff_svgs(
         exit_code=exit_code,
         resolved_baseline="modern",
         asset_audit_verdict=verdict,
-        outcome_state="DEFECTS_FOUND" if out_of_scope else "VERIFIED_WITH_CAPABILITY_GAPS",
+        outcome_state="FAILED_VERIFICATION" if out_of_scope else "VERIFIED_WITH_CAPABILITY_GAPS",
         file_label=candidate_label,
         input_sha256=c_sha,
+        encoding={"detected": cand_p.encoding, "bytes": len(candidate_bytes)},
         findings=findings,
-        checks_executed=["DIFF-AST", "DIFF-TEXT", "DIFF-COMMENTS", "DIFF-LINES"],
+        checks_executed=["DIFF-AST", "DIFF-TEXT", "DIFF-CDATA", "DIFF-PI", "DIFF-COMMENTS", "DIFF-LINES"],
         checks_skipped=["VIS-01 (visual pixel diff requires optional isolated renderer)"],
     )
     env.update({
         "diff_mode": "structural-ast-and-line-diff",
-        "scope_covers": ["elements", "attributes", "namespaces", "text_nodes", "comments", "line_diff"],
+        "scope_covers": [
+            "ast_elements", "attributes", "ids", "tree_order",
+            "text_nodes", "comments", "whitespace", "attribute_formatting", "editor_namespaces",
+        ],
         "scope_excludes": ["visual_rendered_appearance"],
         "baseline_file": baseline_label,
         "candidate_file": candidate_label,
         "baseline_sha256": b_sha,
         "candidate_sha256": c_sha,
+        "baseline_elements": len(base_p.nodes),
+        "candidate_elements": len(cand_p.nodes),
+        "baseline_audit_status": base_audit_res.get("status"),
+        "candidate_audit_status": cand_audit_res.get("status"),
         "identical_bytes": identical_bytes,
         "ast_identical": ast_identical,
         "comments_changed": comments_changed,
+        "processing_instructions_changed": pis_changed,
         "mutations": mutations,
         "out_of_scope_mutations": out_of_scope,
         "changed_line_count": changed_lines,
+        "changed_lines": changed_lines_list[:200],
         "line_diff_preview": line_diff[:80],
     })
     return env
 
 
+def _decode_manifest_inline_bytes(val: Any, label: str, max_bytes: int = MAX_INPUT_BYTES) -> bytes:
+    if isinstance(val, (bytes, bytearray)):
+        if len(val) > max_bytes:
+            raise AuditAbort("RESOURCE_LIMIT_EXCEEDED", f"Manifest payload '{label}' exceeds {max_bytes} bytes.", target=label)
+        return bytes(val)
+    if isinstance(val, str):
+        if len(val) > max_bytes:
+            raise AuditAbort("RESOURCE_LIMIT_EXCEEDED", f"Manifest payload '{label}' exceeds {max_bytes} bytes.", target=label)
+        encoded = val.encode("utf-8")
+        if len(encoded) > max_bytes:
+            raise AuditAbort("RESOURCE_LIMIT_EXCEEDED", f"Manifest payload '{label}' exceeds {max_bytes} bytes.", target=label)
+        return encoded
+    raise AuditAbort("TYPE_MISMATCH", f"Manifest item '{label}' has invalid candidate_bytes type.", target=label)
+
+
 def batch_check_items(
-    file_paths: Sequence[str],
+    file_paths: Sequence[Any],
     *,
     workspace_root: Optional[str] = None,
     profile: str = "p1",
@@ -3397,21 +3868,45 @@ def batch_check_items(
     batch_findings: List[Dict[str, Any]] = []
     batch_hazards: List[Dict[str, Any]] = []
 
-    for fp in file_paths:
-        try:
-            resolved = resolve_contained_path(fp, workspace_root, must_exist=True, expect_file=True)
-            check_extension_allowed(resolved, allowed_exts={".svg"})
-            raw = read_bounded_bytes(resolved, MAX_INPUT_BYTES)
-        except AuditAbort as exc:
-            return _blocked_envelope("batch-check", exc, file_label=fp, profile=profile, mode=mode, embed_context=embed_context)
+    for entry in file_paths:
+        if isinstance(entry, dict):
+            kind = str(entry.get("kind", "svg")).strip().lower()
+            explicit_target = entry.get("target_rel_path") or entry.get("target_path")
+            target_label = str(explicit_target or entry.get("item_id") or "<manifest-item>")
+            if kind != "svg":
+                continue
+            try:
+                if "candidate_bytes" in entry and entry["candidate_bytes"] is not None:
+                    if explicit_target:
+                        check_extension_allowed(target_label, allowed_exts={".svg"})
+                    raw = _decode_manifest_inline_bytes(entry["candidate_bytes"], target_label, MAX_INPUT_BYTES)
+                    resolved = target_label
+                elif entry.get("candidate_path"):
+                    cp = str(entry["candidate_path"])
+                    resolved = resolve_contained_path(cp, workspace_root, must_exist=True, expect_file=True)
+                    check_extension_allowed(resolved, allowed_exts={".svg"})
+                    raw = read_bounded_bytes(resolved, MAX_INPUT_BYTES)
+                else:
+                    raise AuditAbort("TYPE_MISMATCH", f"Manifest item '{target_label}' missing candidate_bytes/candidate_path.", target=target_label)
+            except AuditAbort as exc:
+                return _blocked_envelope("batch-check", exc, file_label=target_label, profile=profile, mode=mode, embed_context=embed_context)
+        else:
+            fp = str(entry)
+            try:
+                resolved = resolve_contained_path(fp, workspace_root, must_exist=True, expect_file=True)
+                check_extension_allowed(resolved, allowed_exts={".svg"})
+                raw = read_bounded_bytes(resolved, MAX_INPUT_BYTES)
+            except AuditAbort as exc:
+                return _blocked_envelope("batch-check", exc, file_label=fp, profile=profile, mode=mode, embed_context=embed_context)
+
         total_bytes += len(raw)
         if total_bytes > MAX_BATCH_TOTAL_BYTES:
             exc = AuditAbort(
                 "RESOURCE_LIMIT_EXCEEDED",
                 f"Cumulative batch size exceeds ceiling of {MAX_BATCH_TOTAL_BYTES} bytes.",
-                file_label=fp,
+                file_label=resolved,
             )
-            return _blocked_envelope("batch-check", exc, file_label=fp, profile=profile, mode=mode, embed_context=embed_context)
+            return _blocked_envelope("batch-check", exc, file_label=resolved, profile=profile, mode=mode, embed_context=embed_context)
 
         res = audit_svg_bytes(
             raw, file_label=resolved, workspace_root=workspace_root,
@@ -3431,7 +3926,6 @@ def batch_check_items(
         batch_hazards.extend(res.get("hazards", []))
         batch_findings.extend(res.get("findings", []))
 
-        # Gather cross-file IDs and set-consistency traits
         try:
             p = parse_svg_bytes(raw, resolved, allow_w3c_doctype_strip=allow_w3c_doctype_strip)
             for xml_id in p.id_map:
@@ -3452,31 +3946,34 @@ def batch_check_items(
     ]
     for i, col in enumerate(collisions, 1):
         batch_findings.append(make_finding(
-            f"BCOL-{i:03d}", "Advisory", "B", "ENG-03", "CROSS_FILE_ID_COLLISION",
+            f"BCOL-{i:03d}", "Advisory", 1, "ENG-03", "CROSS_FILE_ID_COLLISION",
             None, f"#{col['id']}", ", ".join(col["files"]), None, None,
             f"ID '{col['id']}' appears across multiple files: {', '.join(col['files'])}.",
         ))
 
     if len(viewboxes) > 1:
         batch_findings.append(make_finding(
-            "BSET-VB", "Advisory", "B", "BATCH-STYLE", "INCONSISTENT_VIEWBOX_SET",
+            "BSET-VB", "Advisory", 2, "BATCH-STYLE", "INCONSISTENT_VIEWBOX_SET",
             None, "<svg>", "", None, None,
             f"Batch mixes {len(viewboxes)} distinct viewBox values: {sorted(viewboxes)}.",
         ))
 
     status, verdict, exit_code, outcome_state = _compute_verdict_and_exit(batch_findings, batch_hazards)
+    resolved_bl = resolve_baseline(baseline, profile)
     env = build_base_envelope(
         "batch-check",
         status=status,
         error_code=None,
         exit_code=exit_code,
-        resolved_baseline=resolve_baseline(baseline, profile),
+        resolved_baseline=resolved_bl,
         asset_audit_verdict=verdict,
         outcome_state=outcome_state,
         preview_quarantine_required=bool(batch_hazards),
         context={
             "profile": profile,
+            "baseline": resolved_bl,
             "mode": mode,
+            "min_size_px": 16.0,
             "embed_context": embed_context,
             "workspace_root": workspace_root,
         },
@@ -3484,16 +3981,17 @@ def batch_check_items(
         hazards=batch_hazards,
         checks_executed=["BATCH-BOUNDS", "BATCH-ID-COLLISIONS", "BATCH-STYLE-CONTRACT"],
     )
+    contract_summary = {
+        "distinct_viewboxes": sorted(viewboxes),
+        "distinct_stroke_widths": sorted(stroke_widths),
+        "consistent_viewbox": len(viewboxes) <= 1,
+    }
     env.update({
         "total_bytes": total_bytes,
         "item_count": len(items),
         "items": items,
         "cross_file_id_collisions": collisions,
-        "set_style_contract": {
-            "distinct_viewboxes": sorted(viewboxes),
-            "distinct_stroke_widths": sorted(stroke_widths),
-            "consistent_viewbox": len(viewboxes) <= 1,
-        },
+        "set_style_contract_summary": contract_summary,
     })
     return env
 
@@ -3501,6 +3999,39 @@ def batch_check_items(
 # ---------------------------------------------------------------------------
 # CLI Entry Point & Human-Readable Output
 # ---------------------------------------------------------------------------
+class _ArgParseUsageError(Exception):
+    """Internal usage exception to emit clean JSON errors when --json is active."""
+
+
+class _JsonAwareArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args: Any, json_mode_getter: Optional[Callable[[], bool]] = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._json_mode_getter = json_mode_getter
+
+    def error(self, message: str) -> None:
+        if self._json_mode_getter and self._json_mode_getter():
+            raise _ArgParseUsageError(message)
+        self.print_usage(sys.stderr)
+        sys.stderr.write(f"{self.prog}: error: {message}\n")
+        raise SystemExit(EXIT_USAGE)
+
+
+def _usage_error_envelope(subcommand: str, message: str) -> Dict[str, Any]:
+    return build_base_envelope(
+        subcommand,
+        status="BLOCKED_PRECONDITION",
+        error_code="USAGE_ERROR",
+        exit_code=EXIT_USAGE,
+        outcome_state="BLOCKED_PRECONDITION",
+        findings=[
+            make_finding(
+                "CLI-USAGE", "Blocking", 1, "INP-01", "USAGE_ERROR", "USAGE_ERROR",
+                "<cli>", "<cli>", None, None, message,
+            )
+        ],
+    )
+
+
 def _format_human(result: Dict[str, Any]) -> str:
     lines = [
         f"[{result.get('tool')} {result.get('subcommand')}] status={result.get('status')} "
@@ -3537,6 +4068,13 @@ def _emit(result: Dict[str, Any], as_json: bool) -> int:
     return int(result.get("exit_code", EXIT_OK))
 
 
+def _emit_usage(subcommand: str, message: str, as_json: bool) -> int:
+    if as_json:
+        return _emit(_usage_error_envelope(subcommand, message), True)
+    sys.stderr.write(f"svg_audit.py {subcommand}: error: {message}\n")
+    return EXIT_USAGE
+
+
 def _read_stdin_bounded(max_bytes: int) -> bytes:
     data = sys.stdin.buffer.read(max_bytes + 1)
     if len(data) > max_bytes:
@@ -3544,12 +4082,60 @@ def _read_stdin_bounded(max_bytes: int) -> bytes:
     return data
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+def _aggregate_multi_results(subcommand: str, results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    codes = [int(r.get("exit_code", EXIT_OK)) for r in results]
+    if any(c == EXIT_BLOCKED for c in codes):
+        exit_code = EXIT_BLOCKED
+        status = "BLOCKED_PRECONDITION"
+        outcome = "BLOCKED_PRECONDITION"
+    elif any(c == EXIT_FINDINGS for c in codes):
+        exit_code = EXIT_FINDINGS
+        has_hz = any(r.get("hazards") for r in results)
+        has_def = any(any(f.get("severity") == "Blocking" for f in r.get("findings", [])) for r in results)
+        if has_hz and has_def:
+            status = "DEFECTS_AND_HAZARDS"
+        elif has_hz:
+            status = "HAZARD_DETECTED"
+        else:
+            status = "DEFECTS_FOUND"
+        outcome = "FAILED_VERIFICATION"
+    else:
+        exit_code = EXIT_OK
+        status = "OK"
+        outcome = "VERIFIED_WITH_CAPABILITY_GAPS"
+
+    all_findings: List[Dict[str, Any]] = []
+    all_hazards: List[Dict[str, Any]] = []
+    for r in results:
+        all_findings.extend(r.get("findings", []))
+        all_hazards.extend(r.get("hazards", []))
+    env = build_base_envelope(
+        subcommand,
+        status=status,
+        error_code=next((r.get("error_code") for r in results if r.get("error_code")), None),
+        exit_code=exit_code,
+        resolved_baseline=results[0].get("resolved_baseline", "modern") if results else "modern",
+        asset_audit_verdict=None if exit_code == EXIT_BLOCKED else ("CLEAN" if exit_code == EXIT_OK else status),
+        outcome_state=outcome,
+        preview_quarantine_required=any(r.get("preview_quarantine_required") for r in results),
+        file_label=f"{len(results)} files",
+        findings=all_findings,
+        hazards=all_hazards,
+    )
+    env["item_count"] = len(results)
+    env["results"] = results
+    if subcommand == "outline":
+        env["hazards_count"] = len(all_hazards)
+    return env
+
+
+def _build_parser(json_mode_getter: Optional[Callable[[], bool]] = None) -> _JsonAwareArgumentParser:
+    p = _JsonAwareArgumentParser(
         prog="svg_audit.py",
         description="Read-only SVG security, structural, and engineering audit utility.",
+        json_mode_getter=json_mode_getter,
     )
-    sub = p.add_subparsers(dest="subcommand", required=True)
+    sub = p.add_subparsers(dest="subcommand", required=True, parser_class=_JsonAwareArgumentParser)
 
     def _add_common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--workspace-root", default=None, help="Enforce path containment inside this root.")
@@ -3559,8 +4145,8 @@ def _build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--timeout-ms", type=int, default=PARSE_TIMEOUT_MS)
         sp.add_argument("--json", action="store_true", help="Emit machine-readable JSON output.")
 
-    sp_check = sub.add_parser("check", help="Run full security and engineering audit.")
-    sp_check.add_argument("file", nargs="?", help="Path to SVG file.")
+    sp_check = sub.add_parser("check", help="Run full security and engineering audit.", json_mode_getter=json_mode_getter)
+    sp_check.add_argument("files", nargs="*", help="Path(s) to SVG file.")
     sp_check.add_argument("--stdin", action="store_true", help="Read SVG bytes from stdin.")
     sp_check.add_argument("--stdin-name", default="<stdin>", help="Logical label for stdin input.")
     sp_check.add_argument("--profile", choices=VALID_PROFILES, default="p1")
@@ -3571,24 +4157,24 @@ def _build_parser() -> argparse.ArgumentParser:
     sp_check.add_argument("--unexpanded-ast-on-cycle", action="store_true")
     _add_common(sp_check)
 
-    sp_outline = sub.add_parser("outline", help="Print compact AST element outline.")
-    sp_outline.add_argument("file", nargs="?", help="Path to SVG file.")
+    sp_outline = sub.add_parser("outline", help="Print compact AST element outline.", json_mode_getter=json_mode_getter)
+    sp_outline.add_argument("files", nargs="*", help="Path(s) to SVG file.")
     sp_outline.add_argument("--stdin", action="store_true")
     sp_outline.add_argument("--stdin-name", default="<stdin>")
     _add_common(sp_outline)
 
-    sp_diff = sub.add_parser("diff", help="Run structural AST, text, comment, and line diff.")
+    sp_diff = sub.add_parser("diff", help="Run structural AST, text, comment, and line diff.", json_mode_getter=json_mode_getter)
     sp_diff.add_argument("baseline", help="Path to baseline SVG file.")
     sp_diff.add_argument("candidate", nargs="?", help="Path to candidate SVG file.")
     sp_diff.add_argument("--candidate-stdin", action="store_true")
     sp_diff.add_argument("--stdin-name", default="<candidate-stdin>")
     sp_diff.add_argument("--change-set-targets", nargs="*", default=None,
-                         help="Authorized element IDs allowed to change.")
+                         help="Authorized element IDs (comma or space separated) allowed to change.")
     _add_common(sp_diff)
 
-    sp_batch = sub.add_parser("batch-check", help="Audit a bounded batch of SVG files.")
+    sp_batch = sub.add_parser("batch-check", help="Audit a bounded batch of SVG files.", json_mode_getter=json_mode_getter)
     sp_batch.add_argument("files", nargs="*", help="SVG file paths.")
-    sp_batch.add_argument("--manifest", default=None, help="JSON file containing a list of SVG paths.")
+    sp_batch.add_argument("--manifest", default=None, help="JSON file containing items[] or list of SVG paths.")
     sp_batch.add_argument("--profile", choices=VALID_PROFILES, default="p1")
     sp_batch.add_argument("--baseline", choices=VALID_BASELINES, default="auto")
     sp_batch.add_argument("--mode", choices=VALID_MODES, default="batch")
@@ -3599,9 +4185,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = _build_parser()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    wants_json = "--json" in raw_argv
+    parser = _build_parser(lambda: wants_json)
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(raw_argv)
+    except _ArgParseUsageError as exc:
+        sub_guess = raw_argv[0] if raw_argv and not raw_argv[0].startswith("-") else "cli"
+        return _emit(_usage_error_envelope(sub_guess, str(exc)), True)
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else EXIT_USAGE
         return EXIT_OK if code == 0 else EXIT_USAGE
@@ -3622,17 +4213,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 max_bytes=args.max_bytes, timeout_ms=args.timeout_ms,
             )
             return _emit(res, args.json)
-        if not args.file:
-            return EXIT_USAGE
-        res = audit_svg_file(
-            args.file, workspace_root=args.workspace_root,
-            profile=args.profile, baseline=args.baseline, mode=args.mode,
-            min_size=args.min_size, embed_context=args.embed_context,
-            allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
-            unexpanded_ast_on_cycle=args.unexpanded_ast_on_cycle,
-            max_bytes=args.max_bytes, timeout_ms=args.timeout_ms,
-        )
-        return _emit(res, args.json)
+        if not args.files:
+            return _emit_usage("check", "Specify at least one SVG file or --stdin.", args.json)
+        results = [
+            audit_svg_file(
+                fp, workspace_root=args.workspace_root,
+                profile=args.profile, baseline=args.baseline, mode=args.mode,
+                min_size=args.min_size, embed_context=args.embed_context,
+                allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
+                unexpanded_ast_on_cycle=args.unexpanded_ast_on_cycle,
+                max_bytes=args.max_bytes, timeout_ms=args.timeout_ms,
+            )
+            for fp in args.files
+        ]
+        if len(results) == 1:
+            return _emit(results[0], args.json)
+        return _emit(_aggregate_multi_results("check", results), args.json)
 
     if cmd == "outline":
         if args.stdin:
@@ -3640,22 +4236,35 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raw = _read_stdin_bounded(args.max_bytes)
             except AuditAbort as exc:
                 return _emit(_blocked_envelope("outline", exc, file_label=args.stdin_name), args.json)
-            res = outline_svg(raw, args.stdin_name,
-                              allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
-                              max_bytes=args.max_bytes, timeout_ms=args.timeout_ms)
+            res = outline_svg(
+                raw, args.stdin_name,
+                workspace_root=args.workspace_root,
+                allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
+                max_bytes=args.max_bytes, timeout_ms=args.timeout_ms,
+            )
             return _emit(res, args.json)
-        if not args.file:
-            return EXIT_USAGE
-        try:
-            resolved = resolve_contained_path(args.file, args.workspace_root, must_exist=True, expect_file=True)
-            check_extension_allowed(resolved, allowed_exts={".svg"})
-            raw = read_bounded_bytes(resolved, args.max_bytes)
-        except AuditAbort as exc:
-            return _emit(_blocked_envelope("outline", exc, file_label=args.file), args.json)
-        res = outline_svg(raw, resolved,
-                          allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
-                          max_bytes=args.max_bytes, timeout_ms=args.timeout_ms)
-        return _emit(res, args.json)
+        if not args.files:
+            return _emit_usage("outline", "Specify at least one SVG file or --stdin.", args.json)
+        results = []
+        for fp in args.files:
+            try:
+                resolved = resolve_contained_path(fp, args.workspace_root, must_exist=True, expect_file=True)
+                check_extension_allowed(resolved, allowed_exts={".svg"})
+                raw = read_bounded_bytes(resolved, args.max_bytes)
+            except AuditAbort as exc:
+                env = _blocked_envelope("outline", exc, file_label=fp)
+                env["hazards_count"] = 0
+                results.append(env)
+                continue
+            results.append(outline_svg(
+                raw, resolved,
+                workspace_root=args.workspace_root,
+                allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
+                max_bytes=args.max_bytes, timeout_ms=args.timeout_ms,
+            ))
+        if len(results) == 1:
+            return _emit(results[0], args.json)
+        return _emit(_aggregate_multi_results("outline", results), args.json)
 
     if cmd == "diff":
         try:
@@ -3670,7 +4279,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 check_extension_allowed(c_label, allowed_exts={".svg"})
                 c_raw = read_bounded_bytes(c_label, args.max_bytes)
             else:
-                return EXIT_USAGE
+                return _emit_usage("diff", "Specify candidate file or --candidate-stdin.", args.json)
         except AuditAbort as exc:
             return _emit(_blocked_envelope("diff", exc, file_label=args.baseline), args.json)
         res = diff_svgs(
@@ -3682,29 +4291,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _emit(res, args.json)
 
     if cmd == "batch-check":
-        paths: List[str] = list(args.files or [])
+        batch_entries: List[Any] = list(args.files or [])
         if args.manifest:
             try:
                 m_path = resolve_contained_path(args.manifest, args.workspace_root, must_exist=True, expect_file=True)
                 m_raw = read_bounded_bytes(m_path, MAX_INPUT_BYTES)
                 m_data = json.loads(m_raw.decode("utf-8"))
-                if not isinstance(m_data, list) or not all(isinstance(x, str) for x in m_data):
-                    raise AuditAbort("TYPE_MISMATCH", "Batch manifest must be a JSON array of file path strings.")
-                paths.extend(m_data)
+                if isinstance(m_data, list) and all(isinstance(x, str) for x in m_data):
+                    batch_entries.extend(m_data)
+                elif isinstance(m_data, dict) and isinstance(m_data.get("items"), list):
+                    batch_entries.extend(m_data["items"])
+                else:
+                    raise AuditAbort("TYPE_MISMATCH", "Batch manifest must be a JSON object with 'items' array or JSON array of file paths.")
             except (AuditAbort, json.JSONDecodeError, UnicodeDecodeError) as exc:
                 err = exc if isinstance(exc, AuditAbort) else AuditAbort("TYPE_MISMATCH", f"Invalid manifest JSON: {exc}")
                 return _emit(_blocked_envelope("batch-check", err, file_label=args.manifest), args.json)
-        if not paths:
-            return EXIT_USAGE
+        if not batch_entries:
+            return _emit_usage("batch-check", "Specify at least one SVG file or --manifest.", args.json)
         res = batch_check_items(
-            paths, workspace_root=args.workspace_root,
+            batch_entries, workspace_root=args.workspace_root,
             profile=args.profile, baseline=args.baseline, mode=args.mode,
             embed_context=args.embed_context,
             allow_w3c_doctype_strip=args.allow_w3c_doctype_strip,
         )
         return _emit(res, args.json)
 
-    return EXIT_USAGE
+    return _emit_usage(str(cmd or "cli"), f"Unsupported subcommand '{cmd}'.", args.json)
 
 
 if __name__ == "__main__":

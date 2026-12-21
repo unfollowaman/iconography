@@ -1,4 +1,4 @@
-"""Comprehensive synthetic-cleanroom unit, security, and parity tests for svg_audit.py."""
+"""Comprehensive synthetic-cleanroom unit, security, regression, and CLI contract tests for svg_audit.py."""
 from __future__ import annotations
 
 import base64
@@ -48,10 +48,10 @@ class TestIngestionAndEncoding(unittest.TestCase):
         res = svg_audit.audit_svg_bytes(CLEAN_SVG, "home.svg", profile="p1", mode="create")
         self.assertEqual(res["status"], "OK")
         self.assertEqual(res["asset_audit_verdict"], "CLEAN")
+        self.assertEqual(res["outcome_state"], "VERIFIED_WITH_CAPABILITY_GAPS")
         self.assertEqual(res["exit_code"], 0)
         self.assertIsNone(res["error_code"])
         self.assertFalse(res["preview_quarantine_required"])
-        # Verify superset keys
         for key in (
             "schema_version", "tool", "subcommand", "status", "error_code", "exit_code",
             "resolved_baseline", "asset_audit_verdict", "outcome_state",
@@ -62,21 +62,44 @@ class TestIngestionAndEncoding(unittest.TestCase):
         ):
             self.assertIn(key, res)
         self.assertNotIn("metrics", res)
+        self.assertEqual(res["encoding"]["detected"], "utf-8")
+        self.assertEqual(res["encoding"]["bytes"], len(CLEAN_SVG))
+        self.assertEqual(res["context"]["baseline"], "strict11")
+        self.assertEqual(res["context"]["min_size_px"], 24.0)
+        for ast_k in (
+            "ast_elements", "expanded_elements_estimate", "defined_ids_count",
+            "defined_ids", "transform_max_depth", "editor_namespaces",
+            "raster_images_count", "doctype_virtually_stripped",
+            "viewBox", "width", "height", "preview_quarantine_required",
+        ):
+            self.assertIn(ast_k, res["ast_summary"])
         self.assertEqual(len(res["input_sha256"]), 64)
 
     def test_utf8_bom_and_utf16_with_bom_accepted(self) -> None:
         utf8_bom = b"\xef\xbb\xbf" + CLEAN_SVG
-        self.assertEqual(svg_audit.audit_svg_bytes(utf8_bom)["encoding"], "utf-8-sig")
+        r_bom = svg_audit.audit_svg_bytes(utf8_bom)
+        self.assertEqual(r_bom["encoding"]["detected"], "utf-8-sig")
+        self.assertEqual(r_bom["encoding"]["bytes"], len(utf8_bom))
 
         utf16_le = ('<?xml version="1.0" encoding="UTF-16"?>' + CLEAN_SVG.decode("utf-8")).encode("utf-16-le")
         res_le = svg_audit.audit_svg_bytes(b"\xff\xfe" + utf16_le)
         self.assertEqual(res_le["status"], "OK")
-        self.assertEqual(res_le["encoding"], "utf-16-le")
+        self.assertEqual(res_le["encoding"]["detected"], "utf-16-le")
 
         utf16_be = ('<?xml version="1.0" encoding="UTF-16"?>' + CLEAN_SVG.decode("utf-8")).encode("utf-16-be")
         res_be = svg_audit.audit_svg_bytes(b"\xfe\xff" + utf16_be)
         self.assertEqual(res_be["status"], "OK")
-        self.assertEqual(res_be["encoding"], "utf-16-be")
+        self.assertEqual(res_be["encoding"]["detected"], "utf-16-be")
+
+    def test_utf8_conflicting_xml_encoding_decl_rejected_low02(self) -> None:
+        bad = (
+            b'<?xml version="1.0" encoding="ISO-8859-1"?>'
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
+        )
+        res = svg_audit.audit_svg_bytes(bad)
+        self.assertEqual(res["exit_code"], 3)
+        self.assertEqual(res["error_code"], "TYPE_MISMATCH")
+        self.assertEqual(res["outcome_state"], "BLOCKED_PRECONDITION")
 
     def test_utf32_and_bomless_utf16_rejected(self) -> None:
         for bad in (b"\xff\xfe\x00\x00<svg/>", b"\x00\x00\xfe\xff<svg/>", CLEAN_SVG.decode("utf-8").encode("utf-16-le")):
@@ -113,6 +136,7 @@ class TestIngestionAndEncoding(unittest.TestCase):
         res = svg_audit.audit_svg_bytes(bad)
         self.assertEqual(res["exit_code"], 2)
         self.assertEqual(res["error_code"], "XML_SYNTAX_ERROR")
+        self.assertEqual(res["outcome_state"], "FAILED_VERIFICATION")
 
 
 class TestDTDAndBillionLaughs(unittest.TestCase):
@@ -126,7 +150,7 @@ class TestDTDAndBillionLaughs(unittest.TestCase):
         self.assertEqual(res["exit_code"], 3)
         self.assertEqual(res["error_code"], "DTD_FORBIDDEN")
 
-    def test_w3c_doctype_strip_opt_in(self) -> None:
+    def test_w3c_doctype_strip_opt_in_and_case_sensitivity_low02(self) -> None:
         w3c = (
             b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" '
             b'"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
@@ -139,6 +163,17 @@ class TestDTDAndBillionLaughs(unittest.TestCase):
         allowed = svg_audit.audit_svg_bytes(w3c, allow_w3c_doctype_strip=True)
         self.assertEqual(allowed["exit_code"], 0)
         self.assertTrue(allowed["dtd_stripped"])
+        self.assertTrue(allowed["ast_summary"]["doctype_virtually_stripped"])
+
+        # XML 1.0 requires uppercase <!DOCTYPE ... PUBLIC ...>; lowercase must be rejected
+        lowercase_doctype = (
+            b'<!doctype svg public "-//W3C//DTD SVG 1.1//EN" '
+            b'"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="10" height="10"/></svg>'
+        )
+        low_res = svg_audit.audit_svg_bytes(lowercase_doctype, allow_w3c_doctype_strip=True)
+        self.assertEqual(low_res["exit_code"], 3)
+        self.assertEqual(low_res["error_code"], "DTD_FORBIDDEN")
 
     def test_billion_laughs_xml_blocked_vs_elementtree_baseline(self) -> None:
         lol = (
@@ -151,7 +186,6 @@ class TestDTDAndBillionLaughs(unittest.TestCase):
         res = svg_audit.audit_svg_bytes(lol, allow_w3c_doctype_strip=True)
         self.assertEqual(res["exit_code"], 3)
         self.assertEqual(res["error_code"], "DTD_FORBIDDEN")
-        # Confirm unhardened stdlib ElementTree actually parses/expands this small DTD entity payload (negative baseline)
         et_root = ET.fromstring(lol)
         text_el = et_root.find("{http://www.w3.org/2000/svg}text")
         self.assertIsNotNone(text_el)
@@ -159,7 +193,7 @@ class TestDTDAndBillionLaughs(unittest.TestCase):
 
 
 class TestResourceCeilingsAndGraphDP(unittest.TestCase):
-    def test_depth_and_viewport_and_filter_ceilings(self) -> None:
+    def test_depth_and_viewport_and_filter_ceilings_med01(self) -> None:
         deep = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">' + b"<g>" * 66 + b"</g>" * 66 + b"</svg>"
         self.assertEqual(svg_audit.audit_svg_bytes(deep)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
@@ -169,8 +203,14 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
         huge_area = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5000 5000"/>'
         self.assertEqual(svg_audit.audit_svg_bytes(huge_area)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
-        nan_vb = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 NaN 24"/>'
-        self.assertEqual(svg_audit.audit_svg_bytes(nan_vb)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
+        for non_finite in (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 NaN 24"/>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1e309 24"/>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" width="Infinity" height="24" viewBox="0 0 24 24"/>',
+        ):
+            r = svg_audit.audit_svg_bytes(non_finite)
+            self.assertEqual(r["exit_code"], 3)
+            self.assertEqual(r["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
         bad_blur = (
             b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
@@ -178,8 +218,27 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
         )
         self.assertEqual(svg_audit.audit_svg_bytes(bad_blur)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
+        # MED-01: Omitted single filter height defaults to 120%; width="2000%" * 120% = 24x > 16x
+        single_axis_filter = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<defs><filter id="f" width="2000%"><feGaussianBlur stdDeviation="1"/></filter></defs></svg>'
+        )
+        self.assertEqual(svg_audit.audit_svg_bytes(single_axis_filter)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
+
+        # MED-01: Scientific notation in filter percentage & userSpaceOnUse overflow
+        sci_filter = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<defs><filter id="f" width="1e9%" height="100%"><feOffset dx="0" dy="0"/></filter></defs></svg>'
+        )
+        self.assertEqual(svg_audit.audit_svg_bytes(sci_filter)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
+
+        userspace_overflow = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            b'<defs><filter id="f" filterUnits="userSpaceOnUse" width="1e309" height="100"><feOffset/></filter></defs></svg>'
+        )
+        self.assertEqual(svg_audit.audit_svg_bytes(userspace_overflow)["error_code"], "RESOURCE_LIMIT_EXCEEDED")
+
     def test_use_amplification_bomb_blocked(self) -> None:
-        # 5 levels of 10x <use> = 100,000+ expanded elements (> 50,000 ceiling)
         layers = ['<g id="l0"><rect width="1" height="1"/></g>']
         for i in range(1, 6):
             uses = "".join(f'<use href="#l{i - 1}"/>' for _ in range(10))
@@ -193,7 +252,6 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
         self.assertEqual(res["error_code"], "RESOURCE_LIMIT_EXCEEDED")
 
     def test_implicit_L_marker_amplification_and_style_selector(self) -> None:
-        # Marker-mid amplification using implicit L coordinates and CSS <style> rule
         pts = " ".join(f"{i} {i % 2}" for i in range(100))
         svg = (
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 10">'
@@ -205,13 +263,12 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
             f'<path class="amp" d="M {pts}"/>'
             '</svg>'
         ).encode("utf-8")
-        # Just verify implicit L vertex count helper directly + audit execution
         start_c, mid_c, end_c, _segs = svg_audit.count_path_vertices(f"M {pts}")
         self.assertEqual((start_c, mid_c, end_c), (1, 98, 1))
         res = svg_audit.audit_svg_bytes(svg)
         self.assertIn(res["exit_code"], (0, 2))
 
-    def test_cycle_and_unexpanded_ast_on_cycle(self) -> None:
+    def test_cycle_and_unexpanded_ast_on_cycle_par01(self) -> None:
         cyc = (
             b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
             b'<defs><g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g></defs>'
@@ -219,11 +276,12 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
         )
         blocked = svg_audit.audit_svg_bytes(cyc)
         self.assertEqual(blocked["exit_code"], 3)
-        self.assertEqual(blocked["error_code"], "CYCLE_DETECTED")
+        self.assertEqual(blocked["error_code"], "CIRCULAR_REFERENCE")
 
         tolerant = svg_audit.audit_svg_bytes(cyc, unexpanded_ast_on_cycle=True)
         self.assertTrue(tolerant["unexpanded_ast_only"])
         self.assertTrue(len(tolerant["cycle_chain"]) >= 2)
+        self.assertEqual(tolerant["error_code"], "CIRCULAR_REFERENCE")
 
     def test_cross_file_sprite_resolution_and_cycle(self) -> None:
         with tempfile.TemporaryDirectory() as ws:
@@ -238,14 +296,13 @@ class TestResourceCeilingsAndGraphDP(unittest.TestCase):
             self.assertEqual(ok["exit_code"], 0)
             self.assertEqual(len(ok["sprites_checked"]), 1)
 
-            # Now introduce cross-file cycle a.svg -> b.svg -> a.svg
             with open(sp_a, "wb") as f:
                 f.write(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g id="s1"><use href="b.svg#s2"/></g></svg>')
             with open(sp_b, "wb") as f:
                 f.write(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g id="s2"><use href="a.svg#s1"/></g></svg>')
             cyc = svg_audit.audit_svg_file(main_f, workspace_root=ws, mode="audit")
             self.assertEqual(cyc["exit_code"], 3)
-            self.assertEqual(cyc["error_code"], "CYCLE_DETECTED")
+            self.assertEqual(cyc["error_code"], "CIRCULAR_REFERENCE")
 
 
 class TestSecurityHazardsAndCDATA(unittest.TestCase):
@@ -264,12 +321,84 @@ class TestSecurityHazardsAndCDATA(unittest.TestCase):
         self.assertEqual(res["exit_code"], 2)
         self.assertIsNone(res["error_code"])
         self.assertIn(res["asset_audit_verdict"], ("HAZARD_DETECTED", "DEFECTS_AND_HAZARDS"))
+        self.assertEqual(res["outcome_state"], "FAILED_VERIFICATION")
         self.assertTrue(res["preview_quarantine_required"])
         vectors = {h["vector"] for h in res["hazards"]}
         self.assertIn("element-script", vectors)
         self.assertIn("element-foreignobject", vectors)
         self.assertIn("event-handler", vectors)
         self.assertIn("css-import", vectors)
+
+    def test_style_mixed_cdata_and_style_attr_on_style_element_crit02(self) -> None:
+        mixed_import = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style><![CDATA[.safe { fill: #111111; }]]>@import "https://evil.invalid/leak.css";</style>'
+            b'<rect class="safe" width="10" height="10"/></svg>'
+        )
+        r1 = svg_audit.audit_svg_bytes(mixed_import, mode="audit")
+        self.assertEqual(r1["exit_code"], 2)
+        self.assertTrue(any(h["vector"] == "css-import" for h in r1["hazards"]))
+
+        mixed_leading_url = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style>.leak { background: url(https://evil.invalid/a.png); }<![CDATA[.safe { fill: #111111; }]]></style>'
+            b'<rect class="safe" width="10" height="10"/></svg>'
+        )
+        r2 = svg_audit.audit_svg_bytes(mixed_leading_url, mode="audit")
+        self.assertEqual(r2["exit_code"], 2)
+        self.assertTrue(len(r2["hazards"]) >= 1)
+
+        style_attr_on_style = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style style="background:url(https://evil.invalid/attr.png)">.safe { fill: #111111; }</style>'
+            b'<rect class="safe" width="10" height="10"/></svg>'
+        )
+        r3 = svg_audit.audit_svg_bytes(style_attr_on_style, mode="audit")
+        self.assertEqual(r3["exit_code"], 2)
+        self.assertTrue(len(r3["hazards"]) >= 1)
+
+    def test_smil_aliased_prefix_schemes_discard_and_xml_base_high01(self) -> None:
+        aliased_xlink = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">'
+            b'<a><set attributeName="x:href" to="javascript:alert(1)"/></a></svg>'
+        )
+        r_alias = svg_audit.audit_svg_bytes(aliased_xlink, mode="audit")
+        self.assertEqual(r_alias["exit_code"], 2)
+        self.assertTrue(len(r_alias["hazards"]) >= 1)
+
+        for scheme in ("data:application/xhtml+xml,&lt;svg/&gt;", "blob:https://evil.invalid/1", "ftp://evil.invalid/a", "livescript:x()"):
+            payload = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+                f'<a><animate attributeName="href" to="{scheme}"/></a></svg>'
+            ).encode("utf-8")
+            rs = svg_audit.audit_svg_bytes(payload, mode="audit")
+            self.assertEqual(rs["exit_code"], 2, msg=f"Scheme {scheme} was not blocked")
+            self.assertTrue(len(rs["hazards"]) >= 1, msg=f"No hazard for scheme {scheme}")
+
+        discard_svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<rect id="r" width="4" height="4"><discard begin="1s"/></rect></svg>'
+        )
+        r_dis = svg_audit.audit_svg_bytes(discard_svg, mode="audit")
+        self.assertEqual(r_dis["exit_code"], 2)
+        self.assertTrue(any(h["vector"] == "smil-attr" or "discard" in h["target"].lower() for h in r_dis["hazards"]))
+
+        hostile_xml_base = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" xml:base="https://evil.invalid/dir/" viewBox="0 0 24 24">'
+            b'<use href="sprite.svg#icon"/></svg>'
+        )
+        r_xb = svg_audit.audit_svg_bytes(hostile_xml_base, mode="audit")
+        self.assertEqual(r_xb["exit_code"], 2)
+        self.assertTrue(len(r_xb["hazards"]) >= 1)
+
+        # Nested xml:base overriding safe parent
+        nested_xb = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" xml:base="sub/" viewBox="0 0 24 24">'
+            b'<g xml:base="https://evil.invalid/"><use href="sprite.svg#icon"/></g></svg>'
+        )
+        r_nxb = svg_audit.audit_svg_bytes(nested_xb, mode="audit")
+        self.assertEqual(r_nxb["exit_code"], 2)
+        self.assertTrue(len(r_nxb["hazards"]) >= 1)
 
     def test_smil_benign_vs_hostile(self) -> None:
         benign = (
@@ -284,6 +413,7 @@ class TestSecurityHazardsAndCDATA(unittest.TestCase):
         r_create = svg_audit.audit_svg_bytes(benign, mode="create")
         self.assertEqual(r_create["exit_code"], 2)
         self.assertEqual(r_create["asset_audit_verdict"], "DEFECTS_FOUND")
+        self.assertEqual(r_create["outcome_state"], "FAILED_VERIFICATION")
 
         hostile = (
             b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
@@ -296,7 +426,6 @@ class TestSecurityHazardsAndCDATA(unittest.TestCase):
         self.assertEqual(r_hostile["asset_audit_verdict"], "HAZARD_DETECTED")
 
     def test_legacy_benign_cdata_parity_and_breakout(self) -> None:
-        # <use> inside CSS comment inside CDATA must be treated as LEGACY_BENIGN_CDATA
         benign_cdata = (
             b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
             b'<style><![CDATA[/* note: styled for <use> */ .a { fill: #111111; }]]></style>'
@@ -320,15 +449,26 @@ class TestSecurityHazardsAndCDATA(unittest.TestCase):
         self.assertEqual(rb["exit_code"], 2)
         self.assertEqual(rb["asset_audit_verdict"], "HAZARD_DETECTED")
 
-    def test_raster_data_uri_valid_vs_polyglot(self) -> None:
+    def test_raster_data_uri_mode_policy_high02_and_polyglot(self) -> None:
         png_b64 = base64.b64encode(_make_minimal_png()).decode("ascii")
         good = (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
             f'<image width="10" height="10" href="data:image/png;base64,{png_b64}"/></svg>'
         ).encode("utf-8")
-        res = svg_audit.audit_svg_bytes(good, mode="audit", baseline="modern")
-        self.assertEqual(res["exit_code"], 0)
-        self.assertEqual(res["ast_summary"]["raster_data_count"], 1)
+
+        # Preservation modes allow verified raster images (PRES-04 Advisory)
+        for keep_mode in ("audit", "edit", "repair", "optimize"):
+            res = svg_audit.audit_svg_bytes(good, mode=keep_mode, baseline="modern")
+            self.assertEqual(res["exit_code"], 0, msg=f"Failed preservation in {keep_mode}")
+            self.assertEqual(res["ast_summary"]["raster_images_count"], 1)
+
+        # HIGH-02: New-output modes forbid <image> and data: URIs (SAFE-06 / SAFE-04 Blocking)
+        for new_mode in ("create", "vary", "batch"):
+            res = svg_audit.audit_svg_bytes(good, mode=new_mode, baseline="modern")
+            self.assertEqual(res["exit_code"], 2, msg=f"<image> allowed unexpectedly in {new_mode}")
+            codes = {f["code"] for f in res["findings"]}
+            self.assertIn("FORBIDDEN_IMAGE_IN_NEW_OUTPUT", codes)
+            self.assertIn("FORBIDDEN_DATA_URI_IN_NEW_OUTPUT", codes)
 
         fake_b64 = base64.b64encode(b"<svg><script>alert(1)</script></svg>").decode("ascii")
         bad = (
@@ -350,6 +490,24 @@ class TestPathContainmentAndMockedWindows(unittest.TestCase):
             self.assertEqual(res["exit_code"], 3)
             self.assertEqual(res["error_code"], "PATH_VIOLATION")
 
+    def test_extensionless_and_bad_extensions_rejected_med02(self) -> None:
+        with tempfile.TemporaryDirectory() as ws:
+            no_ext = os.path.join(ws, "icon_no_ext")
+            dotfile = os.path.join(ws, ".svg")
+            txt_file = os.path.join(ws, "icon.txt")
+            upper_svg = os.path.join(ws, "ICON.SVG")
+            for p in (no_ext, dotfile, txt_file, upper_svg):
+                with open(p, "wb") as fh:
+                    fh.write(CLEAN_SVG)
+
+            for bad in (no_ext, dotfile, txt_file):
+                res = svg_audit.audit_svg_file(bad, workspace_root=ws)
+                self.assertEqual(res["exit_code"], 3, msg=f"Should reject {bad}")
+                self.assertEqual(res["error_code"], "TYPE_MISMATCH")
+
+            ok = svg_audit.audit_svg_file(upper_svg, workspace_root=ws)
+            self.assertEqual(ok["exit_code"], 0)
+
     def test_mocked_windows_reserved_and_junction(self) -> None:
         with self.assertRaises(svg_audit.AuditAbort) as ctx:
             svg_audit.validate_lexical_path("CON.svg")
@@ -361,7 +519,7 @@ class TestPathContainmentAndMockedWindows(unittest.TestCase):
 
 
 class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
-    def test_eng_checks_and_wcag_contrast(self) -> None:
+    def test_eng_checks_wcag_and_finding_types(self) -> None:
         svg = (
             b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
             b'<rect width="24" height="24" fill="#ffffff"/>'
@@ -377,29 +535,66 @@ class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
         self.assertIn("DANGLING_FRAGMENT_REF", codes)
         self.assertIn("MISSING_ACCESSIBLE_NAME", codes)
         self.assertIn("LOW_COLOR_CONTRAST", codes)
+        for f in res["findings"]:
+            self.assertIsInstance(f["layer"], int)
+            self.assertIsInstance(f["rendering_risk_flag"], bool)
 
-    def test_diff_detects_text_comments_and_out_of_scope(self) -> None:
+    def test_diff_detects_text_comments_out_of_scope_dup_ids_cdata_and_pi_med03(self) -> None:
         base = (
-            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<?pi one?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
             b'<!-- keep me --><text id="lbl">10th</text><circle id="dot" cx="2" cy="2" r="1"/></svg>'
         )
         cand = (
-            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<?pi two?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
             b'<!-- changed --><text id="lbl">9th</text><circle id="dot" cx="2" cy="2" r="1"/></svg>'
         )
         res = svg_audit.diff_svgs(base, cand, change_set_targets=["lbl"])
         self.assertEqual(res["diff_mode"], "structural-ast-and-line-diff")
+        self.assertEqual(len(res["scope_covers"]), 9)
         self.assertIn("text_nodes", res["scope_covers"])
         self.assertIn("comments", res["scope_covers"])
         self.assertEqual(res["scope_excludes"], ["visual_rendered_appearance"])
         self.assertTrue(res["comments_changed"])
-        self.assertTrue(len(res["out_of_scope_mutations"]) >= 1)
+        self.assertTrue(res["processing_instructions_changed"])
+        self.assertIn("baseline_elements", res)
+        self.assertIn("candidate_elements", res)
+        self.assertIn("changed_lines", res)
+        self.assertIn("baseline_audit_status", res)
+        self.assertIn("candidate_audit_status", res)
         self.assertEqual(res["exit_code"], 2)
 
-    def test_outline_and_batch_check(self) -> None:
+        # MED-03: Duplicate ID sibling collision must not mask changes on either sibling
+        dup_base = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<rect id="dup" x="1" y="1" width="2" height="2"/>'
+            b'<rect id="dup" x="5" y="5" width="2" height="2"/></svg>'
+        )
+        dup_cand_first = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<rect id="dup" x="9" y="1" width="2" height="2"/>'
+            b'<rect id="dup" x="5" y="5" width="2" height="2"/></svg>'
+        )
+        dup_cand_second = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<rect id="dup" x="1" y="1" width="2" height="2"/>'
+            b'<rect id="dup" x="9" y="5" width="2" height="2"/></svg>'
+        )
+        d1 = svg_audit.diff_svgs(dup_base, dup_cand_first)
+        d2 = svg_audit.diff_svgs(dup_base, dup_cand_second)
+        self.assertFalse(d1["ast_identical"])
+        self.assertFalse(d2["ast_identical"])
+
+        # MED-03: CDATA modification detected structurally even when length matches
+        c_base = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style><![CDATA[.a{fill:#111111}]]></style></svg>'
+        c_cand = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style><![CDATA[.a{fill:#222222}]]></style></svg>'
+        dc = svg_audit.diff_svgs(c_base, c_cand)
+        self.assertFalse(dc["ast_identical"])
+
+    def test_outline_and_batch_check_par01(self) -> None:
         out = svg_audit.outline_svg(CLEAN_SVG, "home.svg")
         self.assertEqual(out["exit_code"], 0)
         self.assertEqual(out["outline"][0]["tag"], "svg")
+        self.assertEqual(out["hazards_count"], 0)
 
         with tempfile.TemporaryDirectory() as ws:
             f1 = os.path.join(ws, "a.svg")
@@ -410,10 +605,11 @@ class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
                 fh.write(CLEAN_SVG.replace(b'viewBox="0 0 24 24"', b'viewBox="0 0 32 32"'))
             b_res = svg_audit.batch_check_items([f1, f2], workspace_root=ws)
             self.assertEqual(b_res["item_count"], 2)
-            self.assertTrue(len(b_res["cross_file_id_collisions"]) == 1)
-            self.assertFalse(b_res["set_style_contract"]["consistent_viewbox"])
+            self.assertEqual(len(b_res["cross_file_id_collisions"]), 1)
+            self.assertFalse(b_res["set_style_contract_summary"]["consistent_viewbox"])
 
-    def test_cli_subprocess_stdin_json(self) -> None:
+    def test_cli_subprocess_contracts_and_json_usage_error_low02(self) -> None:
+        # stdin JSON
         proc = subprocess.run(
             [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_audit.py"), "check", "--stdin", "--json"],
             input=CLEAN_SVG,
@@ -423,6 +619,54 @@ class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
         self.assertEqual(proc.returncode, 0)
         payload = json.loads(proc.stdout.decode("utf-8"))
         self.assertEqual(payload["asset_audit_verdict"], "CLEAN")
+
+        # Missing args with --json emits JSON USAGE_ERROR exit 64
+        bad_cli = subprocess.run(
+            [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_audit.py"), "diff", "--json"],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(bad_cli.returncode, 64)
+        err_payload = json.loads(bad_cli.stdout.decode("utf-8"))
+        self.assertEqual(err_payload["error_code"], "USAGE_ERROR")
+        self.assertEqual(err_payload["exit_code"], 64)
+
+        # Multi-path check + batch-check --manifest object schema
+        with tempfile.TemporaryDirectory() as ws:
+            p1 = os.path.join(ws, "one.svg")
+            p2 = os.path.join(ws, "two.svg")
+            plan = os.path.join(ws, "plan.json")
+            with open(p1, "wb") as f:
+                f.write(CLEAN_SVG)
+            with open(p2, "wb") as f:
+                f.write(CLEAN_SVG.replace(b'id="roof"', b'id="roof2"'))
+            with open(plan, "w", encoding="utf-8") as f:
+                json.dump({"items": [{"item_id": "m1", "candidate_bytes": CLEAN_SVG.decode("utf-8")}]}, f)
+
+            multi = subprocess.run(
+                [
+                    sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_audit.py"),
+                    "check", "one.svg", "two.svg", "--workspace-root", ws, "--json",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(multi.returncode, 0)
+            m_json = json.loads(multi.stdout.decode("utf-8"))
+            self.assertEqual(m_json["item_count"], 2)
+
+            bc = subprocess.run(
+                [
+                    sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_audit.py"),
+                    "batch-check", "--manifest", plan, "--workspace-root", ws, "--json",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(bc.returncode, 0)
+            bc_json = json.loads(bc.stdout.decode("utf-8"))
+            self.assertEqual(bc_json["item_count"], 1)
+            self.assertIn("set_style_contract_summary", bc_json)
 
 
 if __name__ == "__main__":

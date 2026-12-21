@@ -1,10 +1,11 @@
-"""Unit and security tests for svg_preview_sanitize.py."""
+"""Unit, security, regression, and CLI contract tests for svg_preview_sanitize.py."""
 from __future__ import annotations
 
 import base64
 import hashlib
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -19,6 +20,7 @@ SCRIPTS_DIR = os.path.join(REPO_ROOT, "iconography", "scripts")
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
+import svg_audit  # noqa: E402
 import svg_preview_sanitize as sps  # noqa: E402
 
 
@@ -67,7 +69,6 @@ class TestPreviewSanitize(unittest.TestCase):
                 self.assertEqual(res["preserved_raster_images"], 1)
                 self.assertFalse(res["source_mutated"])
 
-                # Source must be untouched
                 with open(src, "rb") as fh:
                     self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), orig_sha)
 
@@ -91,20 +92,127 @@ class TestPreviewSanitize(unittest.TestCase):
                     self.assertEqual(cl["exit_code"], 0)
                     self.assertEqual(cl["removed_dir"], os.path.abspath(res["ephemeral_out_dir"]))
 
+    def test_dual_href_mixed_text_and_xlink_promotion_high03(self) -> None:
+        # Both identical href + xlink:href, long >512 byte decoy attr on root, and mixed <text> order
+        long_title = "T" * 600
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 24" '
+            f'data-decoy=\'xmlns:xlink="http://www.w3.org/1999/xlink" {long_title}\'>'
+            '<defs><rect id="box" width="4" height="4"/></defs>'
+            '<use href="#box" xmlns:x="http://www.w3.org/1999/xlink" x:href="#box"/>'
+            '<text x="2" y="16">Alpha<tspan font-weight="bold">Beta</tspan>Gamma</text>'
+            '</svg>'
+        ).encode("utf-8")
+        res = sps.sanitize_preview_bytes(svg, source_label="mixed.svg")
+        try:
+            self.assertEqual(res["exit_code"], 0)
+            with open(res["sanitized_preview_path"], "r", encoding="utf-8") as fh:
+                out_xml = fh.read()
+            # Decoy inside data-decoy plus promoted xmlns:xlink on root <svg>
+            root_tag = out_xml.split(">", 1)[0]
+            self.assertEqual(root_tag.count('xmlns:xlink="http://www.w3.org/1999/xlink"'), 2)
+            self.assertEqual(out_xml.count('xlink:href="#box"'), 1)
+            self.assertIn("Alpha<tspan", out_xml)
+            self.assertIn("</tspan>Gamma</text>", out_xml)
+        finally:
+            if res.get("ephemeral_out_dir"):
+                sps.cleanup_preview_dir(res["ephemeral_out_dir"])
+
+        # Conflicting href vs xlink:href must fail closed
+        conflict = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24">'
+            b'<defs><rect id="a" width="2" height="2"/><rect id="b" width="2" height="2"/></defs>'
+            b'<use href="#a" xlink:href="#b"/></svg>'
+        )
+        r_conf = sps.sanitize_preview_bytes(conflict, source_label="conflict.svg")
+        self.assertEqual(r_conf["exit_code"], 3)
+        self.assertEqual(r_conf["error_code"], "PREVIEW_BLOCKED_UNSAFE")
+
+    def test_unique_filenames_and_no_clobber_on_failure_high04(self) -> None:
+        out_dir = tempfile.mkdtemp(prefix="iconography-shared-out-")
+        try:
+            sentinel = os.path.join(out_dir, "preview.sanitized.svg")
+            with open(sentinel, "wb") as fh:
+                fh.write(b"<svg>SENTINEL_KEEP_ME</svg>")
+
+            good = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
+            r1 = sps.sanitize_preview_bytes(good, source_label="same.svg", out_dir=out_dir)
+            r2 = sps.sanitize_preview_bytes(good, source_label="same.svg", out_dir=out_dir)
+            self.assertEqual(r1["exit_code"], 0)
+            self.assertEqual(r2["exit_code"], 0)
+            self.assertNotEqual(r1["sanitized_preview_path"], r2["sanitized_preview_path"])
+            self.assertNotEqual(r1["sanitized_preview_path"], sentinel)
+
+            # Subsequent failing run must leave sentinel and earlier outputs byte-identical
+            bad_lol = b'<!DOCTYPE svg [<!ENTITY x "1">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"/>'
+            r_fail = sps.sanitize_preview_bytes(bad_lol, source_label="same.svg", out_dir=out_dir)
+            self.assertEqual(r_fail["exit_code"], 3)
+            self.assertTrue(os.path.isfile(sentinel))
+            with open(sentinel, "rb") as fh:
+                self.assertEqual(fh.read(), b"<svg>SENTINEL_KEEP_ME</svg>")
+            self.assertTrue(os.path.isfile(r1["sanitized_preview_path"]))
+            self.assertTrue(os.path.isfile(r2["sanitized_preview_path"]))
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+
+    def test_css_quoted_import_combinator_and_symlink_outdir_low01(self) -> None:
+        css_svg = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<style>@import url("https://evil.invalid/a;b.css"); .a > .b { fill: #333333; }</style>'
+            b'<g class="a"><rect class="b" width="8" height="8"/></g></svg>'
+        )
+        res = sps.sanitize_preview_bytes(css_svg, source_label="css_combo.svg")
+        try:
+            self.assertEqual(res["exit_code"], 0)
+            with open(res["sanitized_preview_path"], "r", encoding="utf-8") as fh:
+                out_xml = fh.read()
+            self.assertNotIn("evil.invalid", out_xml)
+            self.assertNotIn("b.css", out_xml)
+            self.assertIn(".a > .b", out_xml)
+            # Re-verify direct audit passes cleanly
+            re_a = svg_audit.audit_svg_file(res["sanitized_preview_path"], mode="audit")
+            self.assertEqual(re_a["exit_code"], 0)
+        finally:
+            if res.get("ephemeral_out_dir"):
+                sps.cleanup_preview_dir(res["ephemeral_out_dir"])
+
+        # Symlinked leaf --out-dir with trailing slash must be caught before realpath
+        real_tmp = tempfile.mkdtemp(prefix="iconography-real-")
+        sym_parent = tempfile.mkdtemp(prefix="iconography-symholder-")
+        sym_out = os.path.join(sym_parent, "link_out")
+        try:
+            os.symlink(real_tmp, sym_out)
+            clean = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
+            blocked = sps.sanitize_preview_bytes(clean, out_dir=sym_out + os.sep)
+            self.assertEqual(blocked["exit_code"], 3)
+            self.assertEqual(blocked["error_code"], "PATH_VIOLATION")
+        finally:
+            shutil.rmtree(sym_parent, ignore_errors=True)
+            shutil.rmtree(real_tmp, ignore_errors=True)
+
+    def test_blocking_causes_wrapped_as_preview_blocked_unsafe_par02(self) -> None:
+        samples = [
+            ("XML_SYNTAX_ERROR", b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path></svg>'),
+            ("CIRCULAR_REFERENCE", b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><g id="a"><use href="#a"/></g></defs><use href="#a"/></svg>'),
+            ("TYPE_MISMATCH", b'\x89PNG\r\n\x1a\nnot_an_svg'),
+        ]
+        for expected_cause, payload in samples:
+            r = sps.sanitize_preview_bytes(payload, source_label="bad.svg")
+            self.assertEqual(r["exit_code"], 3)
+            self.assertEqual(r["error_code"], "PREVIEW_BLOCKED_UNSAFE")
+            self.assertEqual(r["cause_code"], expected_cause)
+
     def test_workspace_overlap_and_non_temp_out_dir_blocked(self) -> None:
         clean = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
         with tempfile.TemporaryDirectory() as ws:
-            # Workspace overlap -> PATH_VIOLATION
             res_ws = sps.sanitize_preview_bytes(clean, out_dir=os.path.join(ws, "out"), workspace_root=ws)
             self.assertEqual(res_ws["exit_code"], 3)
             self.assertEqual(res_ws["error_code"], "PATH_VIOLATION")
 
-        # OS temp root itself -> PREVIEW_BLOCKED_UNSAFE
         res_root = sps.sanitize_preview_bytes(clean, out_dir=tempfile.gettempdir())
         self.assertEqual(res_root["exit_code"], 3)
         self.assertEqual(res_root["error_code"], "PREVIEW_BLOCKED_UNSAFE")
 
-        # Path outside OS temp -> PREVIEW_BLOCKED_UNSAFE
         res_ext = sps.sanitize_preview_bytes(clean, out_dir="/var/log/iconography_nope")
         self.assertEqual(res_ext["exit_code"], 3)
         self.assertEqual(res_ext["error_code"], "PREVIEW_BLOCKED_UNSAFE")
@@ -119,25 +227,42 @@ class TestPreviewSanitize(unittest.TestCase):
         finally:
             os.rmdir(d)
 
-    def test_cli_stdin_and_cleanup(self) -> None:
+    def test_cli_stdin_cleanup_and_json_usage_error_low02(self) -> None:
         clean = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>'
-        proc = subprocess.run(
-            [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "sanitize-preview", "--stdin", "--json"],
-            input=clean,
+        with tempfile.TemporaryDirectory() as ws:
+            proc = subprocess.run(
+                [
+                    sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"),
+                    "sanitize-preview", "--stdin", "--stdin-name", "sample.svg",
+                    "--workspace-root", ws, "--json",
+                ],
+                input=clean,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0)
+            payload = json.loads(proc.stdout.decode("utf-8"))
+            self.assertEqual(payload["re_audit_verdict"], "CLEAN")
+            out_dir = payload["ephemeral_out_dir"]
+            cl_proc = subprocess.run(
+                [
+                    sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"),
+                    "cleanup", out_dir, "--workspace-root", ws, "--json",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(cl_proc.returncode, 0)
+            self.assertFalse(os.path.exists(out_dir))
+
+        bad_cli = subprocess.run(
+            [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "cleanup", "--json"],
             capture_output=True,
             check=False,
         )
-        self.assertEqual(proc.returncode, 0)
-        payload = json.loads(proc.stdout.decode("utf-8"))
-        self.assertEqual(payload["re_audit_verdict"], "CLEAN")
-        out_dir = payload["ephemeral_out_dir"]
-        cl_proc = subprocess.run(
-            [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "cleanup", out_dir, "--json"],
-            capture_output=True,
-            check=False,
-        )
-        self.assertEqual(cl_proc.returncode, 0)
-        self.assertFalse(os.path.exists(out_dir))
+        self.assertEqual(bad_cli.returncode, 64)
+        err_payload = json.loads(bad_cli.stdout.decode("utf-8"))
+        self.assertEqual(err_payload["error_code"], "USAGE_ERROR")
 
 
 if __name__ == "__main__":

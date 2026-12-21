@@ -18,8 +18,7 @@ import os
 import re
 import shutil
 import tempfile
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from xml.sax.saxutils import escape as xml_escape, quoteattr as xml_quoteattr
 
 # Import shared internal helpers from sibling svg_audit.py (no 4th module)
@@ -73,6 +72,13 @@ def _paths_overlap(a: str, b: str) -> bool:
     return svg_audit.is_within_root(na, nb) or svg_audit.is_within_root(nb, na)
 
 
+def _slug_from_label(source_label: str) -> str:
+    base = os.path.basename(source_label or "preview")
+    stem = os.path.splitext(base)[0]
+    slug = re.sub(r"[^A-Za-z0-9_-]", "-", stem).strip("-_")
+    return (slug[:32] or "preview")
+
+
 def _validate_ephemeral_out_dir(
     out_dir: Optional[str],
     workspace_root: Optional[str],
@@ -96,16 +102,19 @@ def _validate_ephemeral_out_dir(
         return created, True
 
     svg_audit.validate_lexical_path(out_dir)
-    if svg_audit.is_reparse_or_symlink(out_dir):
+    abs_out = os.path.normpath(os.path.abspath(out_dir))
+    # Inspect leaf and ancestors for symlinks/junctions BEFORE realpath() canonicalization
+    if svg_audit.is_reparse_or_symlink(abs_out):
         raise svg_audit.AuditAbort(
             "PATH_VIOLATION",
             f"Preview output directory must not be a symlink or reparse point: '{out_dir}'.",
             target=out_dir,
         )
-    abs_out = os.path.abspath(out_dir)
+    svg_audit.check_ancestors_no_reparse(abs_out, stop_at=sys_tmp_raw)
+
     norm_out = _norm_abs(abs_out)
 
-    # Check workspace overlap FIRST -> PATH_VIOLATION
+    # Check workspace overlap -> PATH_VIOLATION
     if workspace_root and _paths_overlap(abs_out, workspace_root):
         raise svg_audit.AuditAbort(
             "PATH_VIOLATION",
@@ -121,7 +130,6 @@ def _validate_ephemeral_out_dir(
             target=out_dir,
         )
 
-    svg_audit.check_ancestors_no_reparse(abs_out, stop_at=sys_tmp_raw)
     created_by_us = False
     if not os.path.exists(abs_out):
         os.makedirs(abs_out, mode=0o700, exist_ok=True)
@@ -156,7 +164,6 @@ def _sanitize_css_value(prop: str, val: str, stripped_vectors: Set[str]) -> Opti
         stripped_vectors.add("css-active-func")
         return None
 
-    # Validate every url(...) inside the value
     for raw_url in svg_audit.extract_css_urls(decoded):
         kind, _detail = svg_audit.classify_uri(
             raw_url,
@@ -171,6 +178,73 @@ def _sanitize_css_value(prop: str, val: str, stripped_vectors: Set[str]) -> Opti
     return decoded.strip() if decoded.strip() else None
 
 
+def _strip_unsafe_css_at_rules(raw_css: str, stripped_vectors: Set[str]) -> str:
+    """Strip CSS @import, @namespace, and @font-face rules with quote, escape, and paren tracking."""
+    out: List[str] = []
+    i = 0
+    n = len(raw_css)
+    while i < n:
+        ch = raw_css[i]
+        if ch == "@":
+            rest_low = raw_css[i:].lower()
+            matched_label: Optional[str] = None
+            for kw, label in (
+                ("@import", "css-import"),
+                ("@namespace", "css-namespace"),
+                ("@font-face", "css-font-face"),
+            ):
+                if rest_low.startswith(kw) and (
+                    len(rest_low) == len(kw) or not (rest_low[len(kw)].isalnum() or rest_low[len(kw)] in ("-", "_"))
+                ):
+                    matched_label = label
+                    break
+            if matched_label is not None:
+                stripped_vectors.add(matched_label)
+                j = i + 1
+                in_quote: Optional[str] = None
+                paren_depth = 0
+                brace_depth = 0
+                saw_block = False
+                while j < n:
+                    c = raw_css[j]
+                    if c == "\\" and j + 1 < n:
+                        j += 2
+                        continue
+                    if in_quote:
+                        if c == in_quote:
+                            in_quote = None
+                    else:
+                        if c in ('"', "'"):
+                            in_quote = c
+                        elif c == "(":
+                            paren_depth += 1
+                        elif c == ")" and paren_depth > 0:
+                            paren_depth -= 1
+                        elif c == "{" and paren_depth == 0:
+                            brace_depth += 1
+                            saw_block = True
+                        elif c == "}" and paren_depth == 0:
+                            if brace_depth > 0:
+                                brace_depth -= 1
+                            if saw_block and brace_depth == 0:
+                                j += 1
+                                break
+                        elif c == ";" and paren_depth == 0 and brace_depth == 0:
+                            j += 1
+                            break
+                    j += 1
+                i = j
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _escape_style_text(css_text: str) -> str:
+    """Escape XML special tokens in <style> without corrupting CSS '>' child combinators."""
+    return css_text.replace("&", "&amp;").replace("<", "&lt;").replace("]]>", "]]&gt;")
+
+
 def _sanitize_style_block(raw_css: str, stripped_vectors: Set[str]) -> str:
     """Sanitize a <style> block by stripping comments, escapes, at-rules, and unsafe declarations."""
     cleaned = svg_audit.strip_css_comments_iterative(raw_css)
@@ -180,25 +254,15 @@ def _sanitize_style_block(raw_css: str, stripped_vectors: Set[str]) -> str:
     decoded, had_escape = svg_audit.decode_css_escapes(cleaned)
     if had_escape:
         stripped_vectors.add("css-escapes")
-        # Refuse to pass through escaped style blocks verbatim; analyze stripped rules
         cleaned = decoded
 
-    # Drop dangerous at-rules unconditionally
-    for at_tok, label in (
-        (r"@import\b[^;]*;?", "css-import"),
-        (r"@namespace\b[^;]*;?", "css-namespace"),
-        (r"@font-face\s*\{[^{}]*\}", "css-font-face"),
-    ):
-        if re.search(at_tok, cleaned, flags=re.IGNORECASE):
-            stripped_vectors.add(label)
-            cleaned = re.sub(at_tok, "", cleaned, flags=re.IGNORECASE)
+    cleaned = _strip_unsafe_css_at_rules(cleaned, stripped_vectors)
 
-    # Rebuild only simple static selector { prop: val; } blocks with safe declarations
     safe_rules: List[str] = []
     for m in re.finditer(r"([^{}@;]+)\{([^{}]+)\}", cleaned):
         selector_raw = m.group(1).strip()
         body_raw = m.group(2)
-        if not selector_raw or "<" in selector_raw or ">" in selector_raw and not re.match(r"^[A-Za-z0-9_#.\s>+~*,:\[\]=\"'\-]+$", selector_raw):
+        if not selector_raw or "<" in selector_raw or not re.match(r"^[A-Za-z0-9_#.\s>+~*,:\[\]=\"'\-()]+$", selector_raw):
             stripped_vectors.add("css-unsafe-selector")
             continue
         decls = svg_audit.parse_css_declarations(body_raw)
@@ -239,7 +303,6 @@ def _serialize_sanitized_svg(
         node = parsed.nodes[node_id]
         tag = node.tag
 
-        # Drop foreign HTML/XHTML namespace nodes outright
         if node.ns and node.ns not in (svg_audit.SVG_NS, svg_audit.XLINK_NS, svg_audit.XML_NS, svg_audit.XMLNS_NS):
             stripped_vectors.add("foreign-namespace-element")
             return None
@@ -258,7 +321,7 @@ def _serialize_sanitized_svg(
         if is_root:
             out_attrs.append(("xmlns", svg_audit.SVG_NS))
 
-        # Keep clean local/SVG/xml/xlink attributes only
+        seen_href_val: Optional[str] = None
         for raw_k, raw_v in node.attrs.items():
             a_ns, a_local = svg_audit._split_expat_name(raw_k)
             a_prefix = svg_audit._extract_attr_prefix(raw_k)
@@ -270,12 +333,10 @@ def _serialize_sanitized_svg(
             if al in STRIPPED_ATTR_NAMES or (a_prefix and f"{a_prefix}:{al}" in STRIPPED_ATTR_NAMES):
                 stripped_vectors.add(f"attr-{al}")
                 continue
-            # Drop vendor-namespaced attributes
             if a_ns and a_ns not in (svg_audit.XLINK_NS, svg_audit.XML_NS):
                 stripped_vectors.add("vendor-attr")
                 continue
 
-            # Strictly validate href / xlink:href
             if al == "href" and a_ns in ("", svg_audit.XLINK_NS):
                 if tag not in ALLOWED_HREF_ELEMENTS:
                     stripped_vectors.add(f"href-on-{tag}")
@@ -290,21 +351,29 @@ def _serialize_sanitized_svg(
                 if kind == "fragment":
                     pass
                 elif kind == "data-raster" and allow_raster:
-                    preserved_rasters += 1
+                    pass
                 else:
                     stripped_vectors.add("external-or-unsafe-href")
                     continue
-                if a_ns == svg_audit.XLINK_NS:
-                    needs_xlink_ns = True
-                    out_attrs.append(("xlink:href", raw_v))
-                else:
-                    # Promote bare href to xlink:href so sanitized preview passes strict11 re-audit
-                    needs_xlink_ns = True
-                    out_attrs.append(("xlink:href", raw_v))
+
+                if seen_href_val is not None:
+                    if raw_v != seen_href_val:
+                        raise svg_audit.AuditAbort(
+                            "PREVIEW_BLOCKED_UNSAFE",
+                            f"Conflicting href and xlink:href on <{node.raw_tag}>.",
+                            line=node.line,
+                            column=node.column,
+                            target=node.xml_id or node.raw_tag,
+                        )
+                    continue
+                seen_href_val = raw_v
+                if kind == "data-raster" and allow_raster:
+                    preserved_rasters += 1
+                needs_xlink_ns = True
+                out_attrs.append(("xlink:href", raw_v))
                 continue
 
             if a_ns == svg_audit.XLINK_NS:
-                # Only allow benign xlink:title alongside xlink:href
                 if al == "title":
                     needs_xlink_ns = True
                     out_attrs.append(("xlink:title", raw_v))
@@ -315,9 +384,10 @@ def _serialize_sanitized_svg(
             if a_ns == svg_audit.XML_NS:
                 if al in ("space", "lang"):
                     out_attrs.append((f"xml:{a_local}", raw_v))
+                else:
+                    stripped_vectors.add(f"xml-{al}")
                 continue
 
-            # Inline style attribute sanitization
             if al == "style":
                 decls = svg_audit.parse_css_declarations(raw_v)
                 kept: List[str] = []
@@ -329,7 +399,6 @@ def _serialize_sanitized_svg(
                     out_attrs.append(("style", "; ".join(kept)))
                 continue
 
-            # Presentation attributes that may carry url(...)
             if al in svg_audit.CSS_URL_PRESENTATION_ATTRS:
                 sv = _sanitize_css_value(al, raw_v, stripped_vectors)
                 if sv is None:
@@ -339,26 +408,30 @@ def _serialize_sanitized_svg(
 
             out_attrs.append((a_local, raw_v))
 
-        # Special handling for <style>: strip CDATA and emit strictly sanitized CSS
+        # Special handling for <style>: strip CDATA and emit strictly sanitized CSS keeping '>'
         if tag == "style":
             raw_css = "".join(node.text_parts)
             safe_css = _sanitize_style_block(raw_css, stripped_vectors)
             if not safe_css.strip():
                 return None
-            # Escape XML-special chars so <, >, & never break well-formedness
             attr_str = "".join(f" {k}={xml_quoteattr(v)}" for k, v in out_attrs)
-            return f"<style{attr_str}>{xml_escape(safe_css)}</style>"
+            return f"<style{attr_str}>{_escape_style_text(safe_css)}</style>"
 
-        # Emit children and safe text
+        # Preserve exact mixed document order of text and child elements
         parts: List[str] = []
-        if tag in ("text", "tspan", "textpath", "title", "desc"):
-            txt = "".join(node.text_parts)
-            if txt:
-                parts.append(xml_escape(txt))
-        for cid in node.children:
-            rendered = _emit_node(cid, is_root=False)
-            if rendered is not None:
-                parts.append(rendered)
+        allow_text = tag in ("text", "tspan", "textpath", "title", "desc")
+        for kind_part, payload_part in node.content_parts:
+            if kind_part == "text":
+                if allow_text and payload_part:
+                    parts.append(xml_escape(payload_part))
+            elif kind_part == "child":
+                rendered = _emit_node(payload_part, is_root=False)
+                if rendered is not None:
+                    parts.append(rendered)
+
+        # Build root xmlns:xlink structurally after children have been serialized
+        if is_root and needs_xlink_ns:
+            out_attrs.insert(1, ("xmlns:xlink", svg_audit.XLINK_NS))
 
         attr_str = "".join(f" {k}={xml_quoteattr(v)}" for k, v in out_attrs)
         if not parts:
@@ -372,15 +445,36 @@ def _serialize_sanitized_svg(
             "Sanitizer removed the root <svg> element; cannot produce preview.",
         )
 
-    # Promote xmlns:xlink="http://www.w3.org/1999/xlink" if any xlink:* attribute survived
-    if needs_xlink_ns and 'xmlns:xlink="' not in root_xml[:512]:
-        root_xml = root_xml.replace(
-            f'<svg xmlns="{svg_audit.SVG_NS}"',
-            f'<svg xmlns="{svg_audit.SVG_NS}" xmlns:xlink="{svg_audit.XLINK_NS}"',
-            1,
-        )
-
     return root_xml, sorted(stripped_vectors), preserved_rasters
+
+
+def _blocked_preview_envelope(
+    exc: svg_audit.AuditAbort,
+    source_label: str,
+    input_sha: Optional[str],
+) -> Dict[str, Any]:
+    mapped_code = exc.error_code if exc.error_code in ("PATH_VIOLATION", "USAGE_ERROR") else "PREVIEW_BLOCKED_UNSAFE"
+    return {
+        "schema_version": svg_audit.SCHEMA_VERSION,
+        "tool": TOOL_NAME,
+        "subcommand": "sanitize-preview",
+        "status": "BLOCKED_PRECONDITION",
+        "error_code": mapped_code,
+        "cause_code": exc.error_code,
+        "exit_code": exc.exit_code if exc.error_code == "USAGE_ERROR" else svg_audit.EXIT_BLOCKED,
+        "source_file": source_label,
+        "input_sha256": input_sha,
+        "sanitized_preview_path": None,
+        "sanitized_sha256": None,
+        "ephemeral_out_dir": None,
+        "caveat": "sanitized-copy",
+        "re_audit_verdict": None,
+        "re_audit_outcome": "BLOCKED_PRECONDITION",
+        "stripped_vectors": [],
+        "preserved_raster_images": 0,
+        "source_mutated": False,
+        "message": exc.message,
+    }
 
 
 def sanitize_preview_bytes(
@@ -394,31 +488,43 @@ def sanitize_preview_bytes(
     """Sanitize SVG bytes into an isolated OS-temp preview copy and strictly re-audit it."""
     input_sha = hashlib.sha256(raw_bytes).hexdigest()
     ephemeral_dir: Optional[str] = None
-    _created = False
+    created_dir = False
+    created_preview_file = False
     preview_path = ""
-    sentinel_path = ""
 
     try:
-        ephemeral_dir, _created = _validate_ephemeral_out_dir(out_dir, workspace_root)
-        preview_path = os.path.join(ephemeral_dir, "preview.sanitized.svg")
+        ephemeral_dir, created_dir = _validate_ephemeral_out_dir(out_dir, workspace_root)
+        unique_name = f"{_slug_from_label(source_label)}.{os.getpid()}-{os.urandom(3).hex()}.sanitized-preview.svg"
+        candidate_preview_path = os.path.join(ephemeral_dir, unique_name)
         sentinel_path = os.path.join(ephemeral_dir, PREVIEW_SENTINEL)
 
-        # Pre-sanitize ingestion & resource gate
+        # Pre-sanitize ingestion, bounds & cycle gate (NO files written yet)
         parsed = svg_audit.parse_svg_bytes(
             raw_bytes,
             source_label,
             allow_w3c_doctype_strip=allow_w3c_doctype_strip,
         )
         svg_audit._check_viewport_and_filter_bounds(parsed, source_label)
+        svg_audit._resolve_sprite_graph_and_dp(
+            parsed,
+            root_file_key=source_label,
+            workspace_root=workspace_root,
+            allow_w3c_doctype_strip=allow_w3c_doctype_strip,
+            unexpanded_ast_on_cycle=False,
+            deadline=None,
+            findings=[],
+            hazards=[],
+            sprites_checked=[],
+        )
 
         sanitized_xml, stripped_vectors, preserved_rasters = _serialize_sanitized_svg(parsed)
         sanitized_bytes = sanitized_xml.encode("utf-8")
         sanitized_sha = hashlib.sha256(sanitized_bytes).hexdigest()
 
-        # Mandatory strict re-audit in mode="audit" before exposing preview
+        # Mandatory strict re-audit in mode="audit" BEFORE writing preview to disk
         re_audit = svg_audit.audit_svg_bytes(
             sanitized_bytes,
-            file_label=preview_path,
+            file_label=candidate_preview_path,
             workspace_root=None,
             mode="audit",
             allow_w3c_doctype_strip=False,
@@ -434,14 +540,16 @@ def sanitize_preview_bytes(
                 target=source_label,
             )
 
-        # Write preview copy + sentinel atomically inside ephemeral temp dir
+        # Write preview copy + sentinel inside ephemeral temp dir only after CLEAN verification
         tmp_fd, tmp_name = tempfile.mkstemp(prefix=".preview-tmp-", suffix=".svg", dir=ephemeral_dir)
         try:
             with os.fdopen(tmp_fd, "wb") as fh:
                 fh.write(sanitized_bytes)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp_name, preview_path)
+            os.replace(tmp_name, candidate_preview_path)
+            preview_path = candidate_preview_path
+            created_preview_file = True
         except Exception:
             if os.path.exists(tmp_name):
                 try:
@@ -450,12 +558,17 @@ def sanitize_preview_bytes(
                     pass
             raise
 
-        with open(sentinel_path, "w", encoding="utf-8") as sf:
-            json.dump({
-                "tool": TOOL_NAME,
-                "source_sha256": input_sha,
-                "sanitized_sha256": sanitized_sha,
-            }, sf)
+        # Write cleanup sentinel only if missing (O_CREAT | O_EXCL prevents clobbering)
+        try:
+            sfd = os.open(sentinel_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(sfd, "w", encoding="utf-8") as sf:
+                json.dump({
+                    "tool": TOOL_NAME,
+                    "source_sha256": input_sha,
+                    "sanitized_sha256": sanitized_sha,
+                }, sf)
+        except FileExistsError:
+            pass
 
         return {
             "schema_version": svg_audit.SCHEMA_VERSION,
@@ -463,6 +576,7 @@ def sanitize_preview_bytes(
             "subcommand": "sanitize-preview",
             "status": "OK",
             "error_code": None,
+            "cause_code": None,
             "exit_code": svg_audit.EXIT_OK,
             "source_file": source_label,
             "input_sha256": input_sha,
@@ -477,49 +591,32 @@ def sanitize_preview_bytes(
             "source_mutated": False,
         }
     except svg_audit.AuditAbort as exc:
-        if preview_path and os.path.exists(preview_path):
+        if created_preview_file and preview_path and os.path.exists(preview_path):
             try:
                 os.unlink(preview_path)
             except OSError:
                 pass
-        if _created and ephemeral_dir and os.path.isdir(ephemeral_dir):
+        if created_dir and ephemeral_dir and os.path.isdir(ephemeral_dir):
             shutil.rmtree(ephemeral_dir, ignore_errors=True)
-        return {
-            "schema_version": svg_audit.SCHEMA_VERSION,
-            "tool": TOOL_NAME,
-            "subcommand": "sanitize-preview",
-            "status": "BLOCKED_PRECONDITION",
-            "error_code": exc.error_code,
-            "exit_code": svg_audit.EXIT_BLOCKED,
-            "source_file": source_label,
-            "input_sha256": input_sha,
-            "sanitized_preview_path": None,
-            "sanitized_sha256": None,
-            "ephemeral_out_dir": None,
-            "caveat": "sanitized-copy",
-            "re_audit_verdict": None,
-            "re_audit_outcome": "BLOCKED_PRECONDITION",
-            "stripped_vectors": [],
-            "preserved_raster_images": 0,
-            "source_mutated": False,
-            "message": exc.message,
-        }
+        return _blocked_preview_envelope(exc, source_label, input_sha)
 
 
 def cleanup_preview_dir(temp_dir: str, workspace_root: Optional[str] = None) -> Dict[str, Any]:
     """Safely remove an ephemeral preview directory created by sanitize-preview."""
     try:
         svg_audit.validate_lexical_path(temp_dir)
-        if svg_audit.is_reparse_or_symlink(temp_dir):
+        sys_tmp_raw = tempfile.gettempdir()
+        sys_tmp = _norm_abs(sys_tmp_raw)
+        abs_dir = os.path.normpath(os.path.abspath(temp_dir))
+        if svg_audit.is_reparse_or_symlink(abs_dir):
             raise svg_audit.AuditAbort("PATH_VIOLATION", f"Refusing to remove symlink/reparse path '{temp_dir}'.")
-        sys_tmp = _norm_abs(tempfile.gettempdir())
-        abs_dir = os.path.abspath(temp_dir)
+        svg_audit.check_ancestors_no_reparse(abs_dir, stop_at=sys_tmp_raw)
+
         norm_dir = _norm_abs(abs_dir)
         if workspace_root and _paths_overlap(abs_dir, workspace_root):
             raise svg_audit.AuditAbort("PATH_VIOLATION", f"Refusing to delete workspace-overlapping path '{temp_dir}'.")
         if norm_dir == sys_tmp or not svg_audit.is_within_root(norm_dir, sys_tmp):
             raise svg_audit.AuditAbort("PATH_VIOLATION", f"Refusing to delete directory outside OS temp: '{temp_dir}'.")
-        svg_audit.check_ancestors_no_reparse(abs_dir, stop_at=tempfile.gettempdir())
         if not os.path.isdir(abs_dir):
             raise svg_audit.AuditAbort("PATH_VIOLATION", f"Preview directory does not exist: '{temp_dir}'.")
         sentinel = os.path.join(abs_dir, PREVIEW_SENTINEL)
@@ -551,6 +648,39 @@ def cleanup_preview_dir(temp_dir: str, workspace_root: Optional[str] = None) -> 
         }
 
 
+class _ArgParseUsageError(Exception):
+    """Internal usage exception for JSON error reporting."""
+
+
+class _JsonAwareArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args: Any, json_mode_getter: Optional[Callable[[], bool]] = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._json_mode_getter = json_mode_getter
+
+    def error(self, message: str) -> None:
+        if self._json_mode_getter and self._json_mode_getter():
+            raise _ArgParseUsageError(message)
+        self.print_usage(sys.stderr)
+        sys.stderr.write(f"{self.prog}: error: {message}\n")
+        raise SystemExit(svg_audit.EXIT_USAGE)
+
+
+def _usage_error_envelope(subcommand: str, message: str) -> Dict[str, Any]:
+    return {
+        "schema_version": svg_audit.SCHEMA_VERSION,
+        "tool": TOOL_NAME,
+        "subcommand": subcommand,
+        "status": "BLOCKED_PRECONDITION",
+        "error_code": "USAGE_ERROR",
+        "exit_code": svg_audit.EXIT_USAGE,
+        "source_file": None,
+        "sanitized_preview_path": None,
+        "removed_dir": None,
+        "source_mutated": False,
+        "message": message,
+    }
+
+
 def _emit(result: Dict[str, Any], as_json: bool) -> int:
     if as_json:
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
@@ -568,11 +698,26 @@ def _emit(result: Dict[str, Any], as_json: bool) -> int:
     return int(result.get("exit_code", svg_audit.EXIT_OK))
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="svg_preview_sanitize.py", description="Isolated SVG preview sanitizer.")
-    sub = p.add_subparsers(dest="subcommand", required=True)
+def _emit_usage(subcommand: str, message: str, as_json: bool) -> int:
+    if as_json:
+        return _emit(_usage_error_envelope(subcommand, message), True)
+    sys.stderr.write(f"svg_preview_sanitize.py {subcommand}: error: {message}\n")
+    return svg_audit.EXIT_USAGE
 
-    sp = sub.add_parser("sanitize-preview", help="Produce a sanitized copy inside OS temp.")
+
+def _build_parser(json_mode_getter: Optional[Callable[[], bool]] = None) -> _JsonAwareArgumentParser:
+    p = _JsonAwareArgumentParser(
+        prog="svg_preview_sanitize.py",
+        description="Isolated SVG preview sanitizer.",
+        json_mode_getter=json_mode_getter,
+    )
+    sub = p.add_subparsers(dest="subcommand", required=True, parser_class=_JsonAwareArgumentParser)
+
+    sp = sub.add_parser(
+        "sanitize-preview",
+        help="Produce a sanitized copy inside OS temp.",
+        json_mode_getter=json_mode_getter,
+    )
     sp.add_argument("source", nargs="?", help="Source SVG file path.")
     sp.add_argument("--stdin", action="store_true", help="Read SVG bytes from stdin.")
     sp.add_argument("--stdin-name", default="<stdin>")
@@ -581,7 +726,11 @@ def _build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--allow-w3c-doctype-strip", action="store_true")
     sp.add_argument("--json", action="store_true")
 
-    sc = sub.add_parser("cleanup", help="Remove an ephemeral preview directory created by sanitize-preview.")
+    sc = sub.add_parser(
+        "cleanup",
+        help="Remove an ephemeral preview directory created by sanitize-preview.",
+        json_mode_getter=json_mode_getter,
+    )
     sc.add_argument("temp_dir", help="Ephemeral preview directory to remove.")
     sc.add_argument("--workspace-root", default=None)
     sc.add_argument("--json", action="store_true")
@@ -589,9 +738,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = _build_parser()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    wants_json = "--json" in raw_argv
+    parser = _build_parser(lambda: wants_json)
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_args(raw_argv)
+    except _ArgParseUsageError as exc:
+        sub_guess = raw_argv[0] if raw_argv and not raw_argv[0].startswith("-") else "cli"
+        return _emit(_usage_error_envelope(sub_guess, str(exc)), True)
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else svg_audit.EXIT_USAGE
         return svg_audit.EXIT_OK if code == 0 else svg_audit.EXIT_USAGE
@@ -609,20 +763,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raw = svg_audit.read_bounded_bytes(resolved, svg_audit.MAX_INPUT_BYTES)
                 label = resolved
             else:
-                return svg_audit.EXIT_USAGE
+                return _emit_usage("sanitize-preview", "Specify source SVG path or --stdin.", args.json)
         except svg_audit.AuditAbort as exc:
-            res = {
-                "schema_version": svg_audit.SCHEMA_VERSION,
-                "tool": TOOL_NAME,
-                "subcommand": "sanitize-preview",
-                "status": "BLOCKED_PRECONDITION",
-                "error_code": exc.error_code,
-                "exit_code": svg_audit.EXIT_BLOCKED,
-                "source_file": args.source or args.stdin_name,
-                "sanitized_preview_path": None,
-                "source_mutated": False,
-                "message": exc.message,
-            }
+            res = _blocked_preview_envelope(exc, args.source or args.stdin_name, None)
             return _emit(res, args.json)
 
         res = sanitize_preview_bytes(
@@ -638,7 +781,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         res = cleanup_preview_dir(args.temp_dir, workspace_root=args.workspace_root)
         return _emit(res, args.json)
 
-    return svg_audit.EXIT_USAGE
+    return _emit_usage(str(args.subcommand or "cli"), "Unsupported subcommand.", args.json)
 
 
 if __name__ == "__main__":
