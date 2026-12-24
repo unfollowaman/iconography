@@ -1,0 +1,45 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-10",
+  "title": "Profiles 2-3 & AUTO-03 Unrendered High-Risk Gate",
+  "requirement_ids": ["OUT-02", "AUTO-03", "VIS-01", "ENG-11", "ENG-13", "ENG-14"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-10a",
+      "description": "Profile 2 filtered/masked graphic under HasVisualLoop=false vs true",
+      "fixtures": ["clean/bm10_profile2_filtered.svg"],
+      "expected_invariants": ["HasVisualLoop=false emits 5-field VIS-01 Plan AND triggers AUTO-03 Tier 3 pause", "Filter padding >= 3*sigma + |offset| and color-interpolation-filters='sRGB'"]
+    },
+    {
+      "subcase_id": "BM-10b",
+      "description": "Profile 3 schematic with English + RTL Arabic <tspan> labels",
+      "fixtures": ["clean/bm10_profile3_schematic_rtl.svg"],
+      "expected_invariants": ["role='graphics-document' set", ">=20% H / >=25% V clearances, 0.35em dy without dominant-baseline, xml:lang='ar' direction='rtl'"]
+    },
+    {
+      "subcase_id": "BM-10c",
+      "description": "Routine Profile 1 icon and flat Profile 2 badge remain exempt from AUTO-03 under HasVisualLoop=false",
+      "fixtures": ["clean/bm05_canonical_shield.svg"],
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_invariants": ["Completes in 1 turn with RPT-05 Mode A 3-field summary (no spurious Tier 3 stall)"]
+    }
+  ],
+  "approved_thresholds": {
+    "filter_pad_min": "3 * sigma + |offset|",
+    "text_horizontal_clearance_min_pct": 20,
+    "text_vertical_clearance_min_pct": 25
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "svg_audit.py Profile 2/3 & ENG-11/13/14 checks + Phase 3E render verification",
+  "dependencies": ["iconography/scripts/svg_audit.py", "Phase 3E runner"],
+  "limitations": "Actual RTL Arabic glyph shaper bounding box verification requires Phase 3E SpecCompliant renderer",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

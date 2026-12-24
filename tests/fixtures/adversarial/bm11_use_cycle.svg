@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs>
+    <g id="node-a"><use href="#node-b"/></g>
+    <g id="node-b"><use href="#node-a"/></g>
+  </defs>
+  <use href="#node-a"/>
+</svg>

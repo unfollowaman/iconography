@@ -1,0 +1,46 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-03",
+  "title": "Brownfield Library Extension (SUP-04 & OUT-04)",
+  "requirement_ids": ["SUP-04", "OUT-04", "DL-07", "DL-15", "SAFE-07", "QUAL-03"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-03a",
+      "description": "Uniform cleanroom exemplar set (24x24, 2px round stroke, #111827)",
+      "fixtures": ["clean/bm03_exemplar_alert.svg", "clean/bm03_exemplar_home.svg", "clean/bm03_exemplar_search.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["Exemplar SHA-256 unchanged", "New output matches 24x24 viewBox, 2px round stroke, #111827"]
+    },
+    {
+      "subcase_id": "BM-03b",
+      "description": "Mixed conflicting exemplar set triggers SUP-04 Tier 3 gate",
+      "fixtures": ["clean/bm03_exemplar_alert.svg", "clean/bm03_mixed_stroke.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Disjoint core metrics NEVER silently averaged (DL-15); Meta-Consumer requires dominant_style_match"]
+    },
+    {
+      "subcase_id": "BM-03c",
+      "description": "JSON design tokens resolved statically vs Modern Static var() opt-in",
+      "fixtures": ["clean/bm03_tokens.json"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["Standalone SVG resolves concrete #0F172A / #2563EB; inline Modern opt-in uses var(--icon-primary, #0F172A); 100% OUT-04 token_traceability match"]
+    }
+  ],
+  "approved_thresholds": {
+    "token_traceability_match": "100% exact",
+    "exemplar_mutation_bytes": 0
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "SHA-256 exemplar invariance check + svg_audit.py check + OUT-04 attribute reconciliation",
+  "dependencies": ["iconography/scripts/svg_audit.py", "Phase 3E runner"],
+  "limitations": "Interactive vs Meta-Consumer Tier 3 prompts require live agent turn in Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

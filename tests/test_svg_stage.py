@@ -579,6 +579,33 @@ class TestSvgStage(unittest.TestCase):
         self.assertEqual(bad_cli.returncode, 64)
         self.assertEqual(json.loads(bad_cli.stdout.decode("utf-8"))["error_code"], "USAGE_ERROR")
 
+    def test_reused_staging_dir_invalidates_stale_receipt_on_fatal_abort_new07(self) -> None:
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as st:
+            r1 = svg_stage.stage_validate(
+                {"items": [{"item_id": "ok1", "target_rel_path": "ok.svg", "candidate_bytes": VALID_SVG}]},
+                workspace_root=ws,
+                staging_dir=st,
+            )
+            self.assertEqual(r1["exit_code"], 0)
+            receipt_file = os.path.join(st, svg_stage.RECEIPT_FILENAME)
+            self.assertTrue(os.path.isfile(receipt_file))
+
+            # Second stage-validate on the same --staging-dir aborts fatally on bad item_id
+            r2 = svg_stage.stage_validate(
+                {"items": [{"item_id": "../bad", "target_rel_path": "bad.svg", "candidate_bytes": VALID_SVG}]},
+                workspace_root=ws,
+                staging_dir=st,
+            )
+            self.assertEqual(r2["exit_code"], 3)
+            self.assertEqual(r2["error_code"], "PATH_VIOLATION")
+            self.assertFalse(os.path.exists(receipt_file))
+
+            # Stale receipt must NOT remain to authorize committing ok.svg
+            cm = svg_stage.commit_stage(st, workspace_root=ws, policy="atomic-all")
+            self.assertEqual(cm["exit_code"], 3)
+            self.assertEqual(cm["error_code"], "PATH_VIOLATION")
+            self.assertFalse(os.path.exists(os.path.join(ws, "ok.svg")))
+
 
 def _has_appuser() -> bool:
     if pwd is None or not hasattr(os, "geteuid") or os.geteuid() != 0:

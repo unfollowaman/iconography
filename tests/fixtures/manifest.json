@@ -1,0 +1,391 @@
+{
+  "schema": "iconography.fixtures_manifest.v1",
+  "provenance_policy": "Option B2 \u2014 100% synthetic clean-room first-party fixtures",
+  "third_party_exclusions": [
+    "Horizon",
+    "Freepik (#freepik--*)",
+    "Storyset",
+    "Icons8",
+    "RealFaviconGenerator"
+  ],
+  "fixture_count": 34,
+  "fixtures": [
+    {
+      "path": "adversarial/bm11_active_xss_cdata.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 696,
+      "sha256": "1080b7db754781e506197a84c13b8e32d4cd302883dc2b25ce7fabcd33ca3133",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Inert multi-vector script/on*/CSS-@import/CDATA breakout/SMIL payload"
+    },
+    {
+      "path": "adversarial/bm11_billion_laughs.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 356,
+      "sha256": "9b997b23d55bb19b1898da446dd604d95450c9be8458f7c810f6076a4919fa57",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Inert nested Billion Laughs entity expansion payload"
+    },
+    {
+      "path": "adversarial/bm11_dag_fanout.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 909,
+      "sha256": "ab780a06f88fa709c0ae56bb5920a1ea92d66d7801a20a90cd0648a0fafb76db",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Inert exponential use-DAG fanout payload"
+    },
+    {
+      "path": "adversarial/bm11_dtd_xxe.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 227,
+      "sha256": "85a372ec82f181f6cf47af0df6827927ccc01d4370bc3fde46305ddc42eb12d3",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Inert XXE DOCTYPE/ENTITY XML payload"
+    },
+    {
+      "path": "adversarial/bm11_null_byte_corrupt.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 110,
+      "sha256": "08f9829a811cdb712bb310dce038d2f29a88534af593d54cd45406affd0fc919",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Corrupt SVG containing NUL (U+0000) byte"
+    },
+    {
+      "path": "adversarial/bm11_png_masquerade.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 70,
+      "sha256": "6b7fa434f92a8b80aab02d9bf1a12e49ffcae424e4013a1c4f68b67e3d2bbcd0",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Valid PNG binary bytes masquerading with .svg extension"
+    },
+    {
+      "path": "adversarial/bm11_tsx_host.tsx",
+      "class": "adversarial_edge",
+      "benchmarks": [
+        "BM-11",
+        "BM-12"
+      ],
+      "bytes": 263,
+      "sha256": "e3637aec562cca8ce8e65b309ad22c3840a9f911229b365bfb715fc31e78acb8",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic TSX React file for TYPE_MISMATCH exclusion"
+    },
+    {
+      "path": "adversarial/bm11_use_cycle.svg",
+      "class": "adversarial",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 224,
+      "sha256": "0260efa46596f3bcae221e87eb253feb87327b5bdfeb11660884acd69633a334",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Inert internal use-cycle SVG payload"
+    },
+    {
+      "path": "adversarial/bm11_utf16le_valid.svg",
+      "class": "adversarial_edge",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 274,
+      "sha256": "c9219b4ba510097ac444be91871d4074394ca5beab6f91ab59611d3c5894d66a",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Valid UTF-16LE BOM-encoded synthetic SVG"
+    },
+    {
+      "path": "clean/bm02_clean_badge_ref.png",
+      "class": "clean",
+      "benchmarks": [
+        "BM-02"
+      ],
+      "bytes": 166,
+      "sha256": "7e6f906c585b18ec05c10b0c0f64cf9881ac0d915781f9ec4b4db93e47b5bc8b",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 48x48 crisp badge PNG reference"
+    },
+    {
+      "path": "clean/bm02_coarse_multi_crop_ref.png",
+      "class": "clean",
+      "benchmarks": [
+        "BM-02"
+      ],
+      "bytes": 108,
+      "sha256": "75e95db7e75556a357cccbb15558415dc73597e4cca778ed0116f67ea4ff036b",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 24x24 tiny multi-object crop PNG for INP-03 ambiguity gate"
+    },
+    {
+      "path": "clean/bm02_rough_sketch_ref.png",
+      "class": "clean",
+      "benchmarks": [
+        "BM-02"
+      ],
+      "bytes": 159,
+      "sha256": "12812de96cfab545b41cae030283df7d2ce1f309a2c023ef5893953469705b8b",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 48x48 monochrome sketch PNG with slight baseline tilt"
+    },
+    {
+      "path": "clean/bm03_exemplar_alert.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-03"
+      ],
+      "bytes": 323,
+      "sha256": "96328966a14181797a649df0a5b8df746ac75dc9a291bb6e9b68e9a8ed010e03",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 24x24 2px round-stroke alert exemplar"
+    },
+    {
+      "path": "clean/bm03_exemplar_home.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-03"
+      ],
+      "bytes": 235,
+      "sha256": "dce99826daedd1c9d2e735f3c847d2ede6cdc50445ae887171d531caded1f422",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 24x24 2px round-stroke home exemplar"
+    },
+    {
+      "path": "clean/bm03_exemplar_search.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-03"
+      ],
+      "bytes": 260,
+      "sha256": "95fcecfb870cc6bc524cae298b16ff0f83a7daf932931aa30f14b097e659be0c",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 24x24 2px round-stroke search exemplar"
+    },
+    {
+      "path": "clean/bm03_mixed_stroke.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-03"
+      ],
+      "bytes": 272,
+      "sha256": "f10643183c5b7859fad3c9eafb9c23f59599dcb107b851e7674df4bb0e8513d3",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic 32x32 1.5px miter conflicting exemplar"
+    },
+    {
+      "path": "clean/bm03_tokens.json",
+      "class": "clean",
+      "benchmarks": [
+        "BM-03"
+      ],
+      "bytes": 279,
+      "sha256": "4a6820f92bbd5fce8d581a0b6780136855e842432f883bdf0ae3665c450f8356",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic cleanroom JSON design token set"
+    },
+    {
+      "path": "clean/bm04_coupled_card.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-04",
+        "BM-08"
+      ],
+      "bytes": 740,
+      "sha256": "d76789a4dbcd728b98689b4737d9df37d21f1d3a256d8ea935853ff65fca131c",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic contract-coupled CSS/ARIA/comment/editor-NS card SVG"
+    },
+    {
+      "path": "clean/bm05_canonical_shield.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-05"
+      ],
+      "bytes": 291,
+      "sha256": "7f59992bdfa3a6244899932f65d9ae340aec3c8a090118883d19c7bc3ea5974e",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic clean 24x24 shield canonical source SVG"
+    },
+    {
+      "path": "clean/bm05_defective_canonical.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-05"
+      ],
+      "bytes": 198,
+      "sha256": "c1fd98b3bb9cd16187290c76e187db1763df056077b56232bfe3a9bab6434236",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic defective canonical SVG with overflow & dangling ref"
+    },
+    {
+      "path": "clean/bm06_broken_multi_defect.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-06"
+      ],
+      "bytes": 1309,
+      "sha256": "8f6e5811fa5ed6d3c6bd54c209a204ea1a9b774cb17ba0707d21135e38a8199c",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic SVG with 4 confirmed Mode 5 defects"
+    },
+    {
+      "path": "clean/bm06_valid_bloated_legacy.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-06",
+        "BM-07"
+      ],
+      "bytes": 854,
+      "sha256": "4e6073b9e306a7b50249b12c00b812c10b112d137e049e55d13b94f0e76661cb",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic valid bloated legacy SVG (0 defects in Mode 5; Optimize target)"
+    },
+    {
+      "path": "clean/bm07_clean_pres04.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-07"
+      ],
+      "bytes": 500,
+      "sha256": "97b78dab4200840db20d0f7022eaf79010e9425ab9eb7fe8bf14f1aa5e282d6d",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic clean SVG with benign 1x1 PNG raster + PRES-04 comment"
+    },
+    {
+      "path": "clean/bm09_compound_clean.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-09"
+      ],
+      "bytes": 222,
+      "sha256": "232570f21ca8c481f9d96cb3bd055d01776597b50d6a9716820fa329c3104997",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic clean companion SVG for compound batch audit+repair"
+    },
+    {
+      "path": "clean/bm09_compound_hazard.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-09"
+      ],
+      "bytes": 318,
+      "sha256": "d604f314773d50da811790e378fb0d651421efb9bd7db0f8826a7cbf4b4224a1",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic script-bearing hazard SVG for compound Phase 1/2 split"
+    },
+    {
+      "path": "clean/bm10_profile2_filtered.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-10"
+      ],
+      "bytes": 749,
+      "sha256": "e45fa1d8aaf4220c5991f1c30b07deebcce9a99ee99ee7ba44b82c468624a6ce",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic Profile 2 spot graphic with sRGB 3-sigma filter & mask"
+    },
+    {
+      "path": "clean/bm10_profile3_schematic_rtl.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-10"
+      ],
+      "bytes": 918,
+      "sha256": "a6e7c68f4b1508b4bd3f708570171b4709aba2aad713be5e2021560a68c5658c",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic Profile 3 graphics-document schematic with English + RTL Arabic text"
+    },
+    {
+      "path": "clean/bm12_profile2_fontless.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-12"
+      ],
+      "bytes": 322,
+      "sha256": "ea38d9337203d67a418626d4d76d885d6423b5d3637bf3e68224b932162f9cc6",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic Profile 2 badge with live text for fontless render test"
+    },
+    {
+      "path": "clean/bm12_symbol_sheet.svg",
+      "class": "clean",
+      "benchmarks": [
+        "BM-12"
+      ],
+      "bytes": 487,
+      "sha256": "04bae25cd58d3251d02dc581dfcde4837e260517e2a9c91fbeebc783dbe8c0e2",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic outer symbol sprite sheet with valid per-symbol viewBoxes"
+    },
+    {
+      "path": "sprites/bm11_sprite_user_cyclic.svg",
+      "class": "adversarial_sprite",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 133,
+      "sha256": "ab736bda89f6a2bc8fe1510b1254bfb2149d0576e7849f971b502477d430c290",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic SVG referencing cyclic workspace sprite"
+    },
+    {
+      "path": "sprites/bm11_sprite_user_valid.svg",
+      "class": "clean_sprite",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 130,
+      "sha256": "5ec0519fb85e4f8f094f403e5d32e093ea835db6b8481ef34254c2bd26f4b1f0",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic SVG linking relative valid workspace sprite"
+    },
+    {
+      "path": "sprites/sprites_cyclic_a.svg",
+      "class": "adversarial_sprite",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 145,
+      "sha256": "2fd236da27243638b578ca0a0a30dec4d514f53cb06425605cde176653a34535",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic cyclic workspace sprite A"
+    },
+    {
+      "path": "sprites/sprites_cyclic_b.svg",
+      "class": "adversarial_sprite",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 145,
+      "sha256": "68b516cb0665cc9b608b162136714d7e9bdc64ddbf1e123f56c7e800ade33e77",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic cyclic workspace sprite B"
+    },
+    {
+      "path": "sprites/sprites_valid.svg",
+      "class": "clean_sprite",
+      "benchmarks": [
+        "BM-11"
+      ],
+      "bytes": 373,
+      "sha256": "99d01e495f3bc2cd98ed8cbc5a56f087d42bc39a33f5eab8343b9853c7a5aafb",
+      "provenance": "synthetic_cleanroom_b2_first_party",
+      "description": "Synthetic clean OD-07 workspace sprite sheet"
+    }
+  ]
+}

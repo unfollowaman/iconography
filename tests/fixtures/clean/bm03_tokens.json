@@ -1,0 +1,11 @@
+{
+  "schema": "synthetic.design_tokens.v1",
+  "color.icon.primary": "#0F172A",
+  "color.icon.accent": "#2563EB",
+  "stroke.width.default": 2,
+  "corner.radius.card": 4,
+  "css_var_map": {
+    "color.icon.primary": "--icon-primary",
+    "color.icon.accent": "--icon-accent"
+  }
+}

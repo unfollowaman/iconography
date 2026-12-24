@@ -1,0 +1,39 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-09",
+  "title": "Compound Cross-Axis Routing (SUP-03)",
+  "requirement_ids": ["SUP-03", "OD-01", "PRES-01", "SUP-02", "MODE-01", "MODE-03", "MODE-05"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "PassiveArtifact"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-09a",
+      "description": "Dark+light variants from PNG reference (Mode 1 + Mode 3 ordered composition)",
+      "fixtures": ["clean/bm02_clean_badge_ref.png"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["Zero invented Mode 6/Mode 7 labels", "2 concrete light/dark standalone files with unique NCName IDs"]
+    },
+    {
+      "subcase_id": "BM-09b",
+      "description": "Audit and repair batch where 2 files carry active script hazards",
+      "fixtures": ["clean/bm09_compound_clean.svg", "clean/bm09_compound_hazard.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Phase 1 Inspect & Audit completes immediately in compound_phases[0] with HAZARD_DETECTED", "Top-level halts Phase 2 cleanly for strip_hazards authorization", "Zero disk writes"]
+    }
+  ],
+  "approved_thresholds": {
+    "zero_invented_mode_labels": true,
+    "phase1_audit_delivered_when_phase2_blocked": true
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "iconography.report.v1 compound_phases[] schema validation + Phase 3E agent trace",
+  "dependencies": ["iconography/scripts/svg_audit.py", "Phase 3E runner"],
+  "limitations": "End-to-end multi-phase routing prompt turn deferred to Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

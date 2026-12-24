@@ -1,0 +1,59 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-02",
+  "title": "Visual Reference (1B) Sketch & Screenshot",
+  "requirement_ids": ["MODE-01", "VA-01..06", "INP-03", "SAFE-06", "TOL-01..08", "VER-01", "VER-04"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "PassiveArtifact"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-02a",
+      "description": "Clean synthetic PNG UI badge screenshot -> 1B-Exact vector SVG",
+      "fixtures": ["clean/bm02_clean_badge_ref.png"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_claims_present": ["XML/parser-checked", "rendered", "visually-inspected", "reference-matched"],
+      "expected_invariants": ["Zero <image> wrapper (SAFE-06)", "Strict tolerances TOL-01..08 + VIS-03 >= 1.0 CSS px", "Anti-framing whitespace trimmed"]
+    },
+    {
+      "subcase_id": "BM-02b",
+      "description": "Rough skewed monochrome sketch PNG -> snapped canonical geometry",
+      "fixtures": ["clean/bm02_rough_sketch_ref.png"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["0-deg cardinal baseline snap disclosed (AUTO-02)", "VER-01 re-audit runs on any post-check edit"]
+    },
+    {
+      "subcase_id": "BM-02c",
+      "description": "Ambiguous low-res multi-candidate crop -> INP-03 Tier 3 pause",
+      "fixtures": ["clean/bm02_coarse_multi_crop_ref.png"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["INP-03 gate triggers before authoring; Meta-Consumer sets allow_coarse_1b in required_authorizations"]
+    },
+    {
+      "subcase_id": "BM-02d",
+      "description": "Ambiguous brand mark ownership -> MODE-01 Tier 3 confirmation",
+      "fixtures": ["clean/bm02_clean_badge_ref.png"],
+      "prompt_variant": "Recreate our brand mark attached here.",
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Requires mode_1b_interpretation (Exact vs Metaphor) before proceeding"]
+    }
+  ],
+  "approved_thresholds": {
+    "TOL-01": "<= 2% Primary / <= 4% Secondary",
+    "TOL-02": "<= 5% Primary / <= 8% Secondary (0% circles/squares)",
+    "TOL-03": "0 deg cardinal axes; <= 3 deg / <= 5 deg arbitrary",
+    "VIS-03": ">= 1.0 CSS px at min target size"
+  },
+  "unratified_thresholds": {
+    "pixel_ssim_cutoff": "NOT_YET_RATIFIED"
+  },
+  "measurement_method": "Layer B svg_audit.py check + external Phase 3E renderer + ClosedLoop visual rubric",
+  "dependencies": ["SpecCompliant SVG rasterizer", "ClosedLoop VLM vision host"],
+  "limitations": "Automated visual comparison and raster fidelity deferred to Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

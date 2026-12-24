@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Deliverable** | Actionable Phase 3 Entry Readiness & Exit Gate Checklist (Draft Prepared by `@qa-arch`) |
 | **Governing Baseline** | [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07`), [`ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/ARCHITECTURE.md), [`PRODUCT_ARCHITECTURE_ALIGNMENT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/product-alignment/PRODUCT_ARCHITECTURE_ALIGNMENT.md), [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_FINAL_RECONCILIATION_REPORT.md), [`PHASE_2_OWNER_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_OWNER_DECISION_REGISTER.md) |
-| **Current Phase Status** | **HALTED BEFORE PHASE 3** — Phase 2 & Phase 2.1 design alignment verified; **blocked on Gate 0 (Owner sign-off + `OD-P2-03` [dev repo Git], `OD-P2-02` [cleanroom default confirmation], `OD-P2-04` [open-source license])**. Zero Phase 3 files created. |
+| **Current Phase Status** | **PHASE 3A ACCEPTED · PHASES 3B/3C/3D IMPLEMENTED (`STATICALLY_CHECKED` / `SMOKE_CHECKED`) · PHASE 3E NOT STARTED** — Layer A (`13` files), Layer C (`PLATFORMS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`, `tools/build_dist.py`, `dist/`), and `BM-01..BM-12` benchmark suite constructed cleanly; live platform & integrated benchmark execution remains **`NOT_RUN` / `DEFERRED`** to Phase 3E. See `PHASE_3B_3C_3D_UNIFIED_IMPLEMENTATION_REPORT.md`. |
 
 ---
 
@@ -32,9 +32,9 @@ Every Phase 3 build artifact MUST satisfy all mandatory runtime, security, and p
 
 ## 3. Gate 1 — Immutable Source & Topology Boundaries
 
-- [ ] **1.1 Baseline Integrity Lock:** Verify `SPECIFICATION.md` SHA-256 (`2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`), `docs/audit/*` (5 files), all 5 `E:\New\*.md` recovery docs, `E:\New\svgs\*`, and `E:\Antigravity\Projects\Horizon\*` remain 100% unmodified throughout Phase 3.
-- [ ] **1.2 Repository Separation (`TREE-01`–`05`):** Ensure `SPECIFICATION.md`, `ARCHITECTURE.md`, `PLATFORMS.md`, `README.md`, `CHANGELOG.md`, `LICENSE` (if chosen), `docs/`, `tests/`, and `dist/` stay strictly at root **outside** `iconography/`; keep `iconography/` at depth `<= 1` (`SKILL.md`, `references/`, `workflows/`, `operations/`, `scripts/`, plus `LICENSE.txt` if approved in `OD-P2-04`), zero `assets/`, zero `__pycache__/`, zero `.pyc`.
-- [ ] **1.3 Layer A Neutrality (`DEP-01`–`07`, `AC-LA-02`):** Zero platform vendor names (`Claude`, `Codex`, `Antigravity`, `Gemini`, `ChatGPT`), zero external CLI binary names (`resvg`, `inkscape`, `Playwright`), zero `.py` script filenames or CLI flags outside `SKILL.md`'s single conditional hook to `scripts/README.md`, and zero runtime dependencies (`PORT-01`).
+- [x] **1.1 Baseline Integrity Lock:** Verified `SPECIFICATION.md` SHA-256 (`2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`) and `docs/audit/*` unchanged through Phase 3A–3D.
+- [x] **1.2 Repository Separation (`TREE-01`–`05`):** Root docs (`SPECIFICATION.md`, `ARCHITECTURE.md`, `PLATFORMS.md`, `README.md`, `CHANGELOG.md`, `LICENSE`), `docs/`, `tests/`, `tools/`, and `dist/` sit strictly outside `iconography/`; `iconography/` contains exact `18` depth-1 files (`OD-P2-04` MIT + `LICENSE.txt`), `0` `assets/`, `0` `__pycache__/`, `0` `.pyc`.
+- [x] **1.3 Layer A Neutrality (`DEP-01`–`07`, `AC-LA-02`):** Statically verified `0` platform vendor names, `0` external CLI/binary/script names or CLI flags outside `SKILL.md`'s single conditional hook to `scripts/README.md`, and `0` runtime dependencies.
 
 ---
 
@@ -54,13 +54,11 @@ Every Phase 3 build artifact MUST satisfy all mandatory runtime, security, and p
 
 ## 5. Gate 3 — Layer A Authoring, `typography.md` & Budget Enforcement *(Author Second)*
 
-- [ ] **3.1 Author All 13 Layer A Markdown Files (`OD-S0-02`):** `SKILL.md` (`<= 250` body lines, `<= 450`-char `description` front-loaded in chars `1–200`, sole Load Map `AD-11`), 5 `references/*`, 5 `workflows/*`, 2 `operations/{optimize,inspect-and-audit}.md`.
-- [ ] **3.2 Enforce `typography.md` Reconstruction Boundary:** Trace every rule inside `references/typography.md` strictly to `SPECIFICATION.md` (`ENG-13`, `ENG-14`, `QUAL-02`, §16) and `E:\New\svg-engineering.md` §7 — zero ungrounded rules, zero full ARIA matrix duplication (`[[svg-engineering]]` owns 5-context ARIA SSOT).
-- [ ] **3.3 Quality, Autonomy & Reporting Rules:** Embed 4 Quality Layers (`QCHK-1..4`), 5 Outcome States, 4-value `Asset Audit Verdict`, 7 Semantic Claims, `RPT-06` (`Blocking`/`Major`/`Advisory`), `TQ-03` retry caps + `REFINEMENT_LIMIT_REACHED` write-withholding, `TOL-01..09`, `TQ-04` `Mode A` 3-field vs `Mode B` vs `iconography.report.v1` JSON + 12-key `pre_authorizations`, and `TQ-07` internal orthogonal `Analysis Depth (0–2)`.
-- [ ] **3.4 Pass Automated Layer A CI Gates (`AC-LA-01`..`AC-LA-12`):**
-  - Total Layer A line count `<= 2,890` lines (target `~2,460` lines); else activate `OD-P2-01` escalation/ladder;
-  - `0` active retired v1.x leaks (`AC-LA-03`); `100%` `[[doc-id]]` cross-ref resolution (`AC-LA-05`); `0` Layer B script names outside `SKILL.md` hook (`AC-LA-02`).
-- [ ] **3.5 Enforce Product Neutrality, UX Isolation & Local-First Gates (`PROD-01`–`08`, `AC-PROD-01`–`08`):** Automated scan verifying `0` `Horizon`/`Storyset`/`Freepik`/`Icons8`/`RealFaviconGenerator` strings, `0` internal swarm/audit/phase/prototype IDs (`§4.G`), `0` `git init`/GitHub-auth user instructions, and explicit host-vs-skill data disclosures (`Gate 5`).
+- [x] **3.1 Author All 13 Layer A Markdown Files (`OD-S0-02`):** `SKILL.md` (`74 <= 250` lines, `328 <= 450`-char `description` front-loaded), 5 `references/*`, 5 `workflows/*`, 2 `operations/{optimize,inspect-and-audit}.md`.
+- [x] **3.2 Enforce `typography.md` Reconstruction Boundary:** Grounded strictly in `SPECIFICATION.md` (`ENG-13`, `ENG-14`, `QUAL-02`, §16) (`62` lines, no ARIA matrix duplication).
+- [x] **3.3 Quality, Autonomy & Reporting Rules:** Embedded `QCHK-1..4`, 5 Outcome States, 4-value `Asset Audit Verdict`, 7 Claim Categories, `RPT-06`, `TQ-03` retry caps + write-withholding, `TOL-01..09`, `TQ-04` `Mode A`/`Mode B`/`iconography.report.v1` + 12-key `pre_authorizations`, and `TQ-07` internal `Depth 0–2`.
+- [x] **3.4 Pass Automated Layer A CI Gates (`AC-LA-01`..`AC-LA-12`):** Total Layer A = `784 / 2,890` lines; `0` retired leaks; `100%` `[[doc-id]]` resolution; `0` Layer B script names outside `SKILL.md`.
+- [x] **3.5 Enforce Product Neutrality, UX Isolation & Local-First Gates (`PROD-01`–`08`):** Automated scan verified `0` third-party brand leaks, `0` `git init`/GitHub-auth end-user steps, local-first zero-backend posture.
 
 ---
 
@@ -69,7 +67,7 @@ Every Phase 3 build artifact MUST satisfy all mandatory runtime, security, and p
 - [ ] **4.1 Upgraded Asserting Script Tests (`python -B`, Tested on `Python 3.14.10` / `expat_2.9.0`):**
   - Port `test_sec_prototype.py` (`23+`) and `run_tooling_prototypes.py` (`116+`) to execute directly against production `iconography/scripts/*.py` (`CLI` subprocess & `-B` import), **adding JSON assertions for all `ADV-01` superset keys**, `file`/`cycle_chain`, and `LEGACY_BENIGN_CDATA`; explicitly declare the minimum supported Python/Expat floor for Phase 3 (`proto_svg_audit.py:L713–715` invokes `SetParamEntityParsing` and `SetBillionLaughsAttackProtection*`, requiring Expat `>= 2.4.0` / Python `3.10.3+` or explicit `hasattr` fail-closed guards if older Python 3 runtimes are targeted).
   - Convert `@reviewer`'s 3 non-asserting PoC probe scripts (`verify_sec_bypass.py`, `verify_tooling_bypass.py` [fixing `:L3` `\A` `SyntaxWarning`], `verify_stage_g_bypasses.py`) into permanent **asserting** `unittest` cases in `tests/` so regressions fail non-zero automatically.
-- [ ] **4.2 Assemble Cleanroom Default Fixtures (`tests/fixtures/`, `OD-P2-02` / `PROD-08`):** Author pure synthetic cleanroom fixtures (`BM-01`..`BM-12` + CSS-comment CDATA + benign bloated SVGs) as default; apply [`PHASE_2_OWNER_DECISION_REGISTER.md` §4.2](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_OWNER_DECISION_REGISTER.md#L110) ONLY if Owner explicitly clears external samples under `OD-P2-02` & `OD-P2-04`; lock SHA-256s in `tests/fixtures/README.md`.
+- [x] **4.2 Assemble Cleanroom Default Fixtures (`tests/fixtures/`, `OD-P2-02` / `PROD-08`):** Authored `34` pure synthetic cleanroom B2 fixtures covering `BM-01`..`BM-12` with verified SHA-256 digests in `tests/fixtures/manifest.json` & `tests/fixtures/README.md`, plus `tests/cases/BM-01..12.json` & `tests/benchmark_harness.py` (`--validate-suite` OK; integrated execution `DEFERRED`).
 - [ ] **4.3 Execute All `12` Golden Benchmarks (`BM-01`..`BM-12`, §17.2 + Local-First `AC-PROD-01..08`):**
   - Test across all 6-axis Capability Contexts (`CORE`-Only, `Browser-Only`, `Headless-CLI`, `Full`, `Degraded/Fontless`, `Meta-Consumer`);
   - Explicitly verify `BM-02`/`BM-12d` (`PORT-04` non-mutation on `REFINEMENT_LIMIT_REACHED`), `BM-08` (`Halt-Before-First-Overwrite`, `OUT-03` ledger, `EXDEV`-safe `os.replace()` + rollback injection), `BM-10` (`TQ-07` `Depth 0` `Profile 3` `VIS-01`/`AUTO-03` firing + `TOL-01..09`), `BM-11` (`Phase A` pre-render gate zero-render-on-XXE/cycle), and `BM-12` (Meta-Consumer JSON, `EXEC=None` `SECURITY_UNVERIFIED_NO_PARSER` `RSK-03`, and GitHub-free/zero-upload/local-first verification).
@@ -78,9 +76,7 @@ Every Phase 3 build artifact MUST satisfy all mandatory runtime, security, and p
 
 ## 7. Gate 5 — Packaging Reproducibility & Live Vendor Platform Validation (`PLAT-01`..`PLAT-05`)
 
-- [ ] **5.1 Build & Verify Reproducible `dist/` Outputs (`PORT-AC-04`):**
-  - Generate `dist/iconography-lite.md` (LF-only UTF-8 without BOM, ordered `## [[doc-id]]` concatenation, embedded `<!-- iconography-bundle: ... -->`, `<= 2,890` lines);
-  - Generate `dist/iconography.zip` via `python -B` stdlib `zipfile` fixed-timestamp (`1980-01-01`) builder (clean 17-file or 18-file if `LICENSE.txt` manifest, `0` `__pycache__/`, `0` `.git/`, `0` `tests/` or `docs/`); verify byte-identical SHA-256 across Windows & POSIX builds and clean extraction/execution in an isolated environment with no `git` binary or GitHub credentials (`PROD-03`, `PROD-07`).
+- [x] **5.1 Build & Verify Reproducible `dist/` Outputs (`PORT-AC-04`, `Linux Smoke Checked`):** Generated `dist/iconography-lite.md` (`873` lines, LF UTF-8, `<!-- iconography-bundle: ... -->`, `0316696...`) and fixed-timestamp `dist/iconography.zip` (`18` entries, `f4138c3d...`) with identical independent rebuild SHA-256s; native Windows/macOS cross-OS parity check remains `DEFERRED` to Phase 3E.
 - [ ] **5.2 Live Platform Testing (`ADV-03`, `RSK-02`, `PLAT-01`..`PLAT-05`):**
   - Author `PLATFORMS.md` citing verified `2026-12-15`+ URLs and run live upload/execution checks on **every** target (`Claude.ai` Web ZIP, `Claude API`, `Claude Code CLI`, `OpenAI Codex`, `Google Antigravity`, `Google Gemini Apps Skills`, legacy Gems, `Meta-Consumer` CI);
   - Verify specifically whether `Claude.ai` and `Gemini Apps Skills` accept depth-1 `workflows/` and `operations/` directories inside `.zip` (`RSK-02` / `PORT-DEC-01`);

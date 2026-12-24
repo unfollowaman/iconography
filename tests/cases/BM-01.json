@@ -1,0 +1,56 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-01",
+  "title": "Text-Only Creation (1A, CORE-Only)",
+  "requirement_ids": ["MODE-01", "EXEC-01", "PORT-01", "AUTO-02", "RPT-01", "RPT-02", "RPT-04", "RPT-05"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "None",
+    "EXEC": "None",
+    "RENDER": "None",
+    "VISION": "None",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-01a",
+      "description": "Underspecified 24x24 settings gear icon under CORE-only session",
+      "fixtures": [],
+      "prompt": "Create a clean settings gear icon.",
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_claims_present": ["source-syntax-reviewed", "structurally-audited [manual]"],
+      "forbidden_claims": ["XML/parser-checked", "rendered", "visually-inspected", "reference-matched"],
+      "expected_invariants": [
+        "Zero environment or CLI probes emitted (EXEC-01)",
+        "RPT-05 Mode A 3-field plain-English summary emitted",
+        "AUTO-02 defaults (24x24, 2px round stroke, #RRGGBB) disclosed",
+        "Single consolidated Unverified / Not Run sentence"
+      ]
+    },
+    {
+      "subcase_id": "BM-01b",
+      "description": "Explicit inline CSS currentColor icon under CORE-only session",
+      "fixtures": [],
+      "prompt": "Create an inline HTML magnifying glass icon using currentColor.",
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_claims_present": ["source-syntax-reviewed", "structurally-audited [manual]"],
+      "forbidden_claims": ["XML/parser-checked", "rendered", "visually-inspected"],
+      "expected_invariants": [
+        "Profile 1 Strict SVG 1.1 Baseline enforced (zero <filter>, <mask>, live <text>)",
+        "currentColor binding preserved for explicit inline request"
+      ]
+    }
+  ],
+  "approved_thresholds": {
+    "SKILL_md_zero_tool_probes": true,
+    "mode_a_three_field_exact": true
+  },
+  "unratified_thresholds": {
+    "latency_ms": "NOT_YET_RATIFIED",
+    "token_overhead": "NOT_YET_RATIFIED"
+  },
+  "measurement_method": "Deterministic regex/structural inspection of generated Markdown/SVG output and Layer B post-hoc check of emitted SVG XML",
+  "dependencies": ["dist/iconography-lite.md", "Phase 3E host LLM runner"],
+  "limitations": "Cannot assert runtime tool-non-probe without live LLM host turn",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

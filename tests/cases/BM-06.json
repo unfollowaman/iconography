@@ -1,0 +1,48 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-06",
+  "title": "Defect-Only Mode 5 vs. Separate Optimize (SUP-01)",
+  "requirement_ids": ["MODE-05", "SUP-01", "PRES-01", "PRES-02", "ENG-05", "ENG-07", "ENG-09", "ENG-11", "VER-06"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-06a",
+      "description": "Repair 4 confirmed defects in bm06_broken_multi_defect.svg",
+      "fixtures": ["clean/bm06_broken_multi_defect.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["Fixes nonzero hole, 20-deg miter overhang, zero-height line OBB gradient, and <3*sigma filter clip", "Preserves unaffected IDs"]
+    },
+    {
+      "subcase_id": "BM-06b",
+      "description": "Valid bloated legacy SVG under Mode 5 yields ZERO mutations and NO_DEFECTS_FOUND",
+      "fixtures": ["clean/bm06_valid_bloated_legacy.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_status_tokens": ["NO_DEFECTS_FOUND"],
+      "expected_invariants": ["Byte-identical SHA-256 preserved", "0 Blocking/Major findings for unused defs, .0 decimals, depth-3 transform, or benign CSS CDATA"]
+    },
+    {
+      "subcase_id": "BM-06c",
+      "description": "Explicit SUP-01 Optimize Level 1 (hook-safe) vs Level 2 (Tier 3 lossy gate)",
+      "fixtures": ["clean/bm06_valid_bloated_legacy.svg"],
+      "expected_invariants": ["Level 1 preserves id/class/data-*/comments and reports byte delta", "Level 2 pauses at Tier 3 and requires visual equivalence or discloses gap under VISION=None"]
+    }
+  ],
+  "approved_thresholds": {
+    "mode5_bloated_legacy_mutations": 0,
+    "confirmed_defects_resolved": "4/4"
+  },
+  "unratified_thresholds": {
+    "optimize_level1_min_byte_reduction_pct": "NOT_YET_RATIFIED"
+  },
+  "measurement_method": "svg_audit.py check & diff + byte-length delta + SHA-256 invariance verification",
+  "dependencies": ["iconography/scripts/svg_audit.py", "Phase 3E renderer"],
+  "limitations": "Level 2 visual equivalence comparison requires Phase 3E render + ClosedLoop",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

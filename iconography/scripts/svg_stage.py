@@ -545,6 +545,16 @@ def stage_validate(
             must_exist=False,
         )
         assert ws_real is not None
+        for stale_name in (RECEIPT_FILENAME, LEDGER_FILENAME):
+            stale_path = os.path.join(real_stage, stale_name)
+            if os.path.lexists(stale_path):
+                if os.path.isdir(stale_path) and not svg_audit.is_reparse_or_symlink(stale_path):
+                    raise svg_audit.AuditAbort(
+                        "PATH_VIOLATION",
+                        f"Staging metadata path '{stale_name}' is unexpectedly a directory.",
+                        target=stale_path,
+                    )
+                os.unlink(stale_path)
     except svg_audit.AuditAbort as exc:
         return _blocked_sv(exc.error_code, exc.message)
     except OSError as exc:
@@ -567,6 +577,13 @@ def stage_validate(
             try:
                 if os.path.isfile(fp):
                     os.unlink(fp)
+            except OSError:
+                pass
+        for meta_name in (RECEIPT_FILENAME, LEDGER_FILENAME):
+            meta_p = os.path.join(real_stage, meta_name)
+            try:
+                if os.path.lexists(meta_p) and (not os.path.isdir(meta_p) or svg_audit.is_reparse_or_symlink(meta_p)):
+                    os.unlink(meta_p)
             except OSError:
                 pass
         if auto_created_stage:

@@ -727,6 +727,34 @@ class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
             self.assertEqual(bc_json["item_count"], 1)
             self.assertIn("set_style_contract_summary", bc_json)
 
+    def test_css_semicolon_paren_and_unclosed_url_blocked_new06(self) -> None:
+        payloads = [
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect style="fill: url(https://evil.invalid/a;b)" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.a { fill: url(https://evil.invalid/a;b); }</style><rect class="a" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.a { fill: url(https://evil.invalid/a; }</style><rect class="a" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect style=\'fill: url("https://evil.invalid/a)b.png")\' width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0 L10 10" marker-end="url(https://evil.invalid/m"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="frag"><stop offset="0" stop-color="#000"/></linearGradient></defs><rect style="fill: url(#frag" width="10" height="10"/></svg>',
+        ]
+        for idx, p in enumerate(payloads):
+            res = svg_audit.audit_svg_bytes(p, file_label=f"probe_{idx}.svg", mode="audit")
+            self.assertEqual(res["exit_code"], 2, msg=f"Payload {idx} unexpectedly passed")
+            self.assertEqual(res["asset_audit_verdict"], "HAZARD_DETECTED", msg=f"Payload {idx} verdict={res['asset_audit_verdict']}")
+            self.assertTrue(len(res["hazards"]) >= 1)
+
+    def test_diff_detects_mixed_content_text_reordering_new08(self) -> None:
+        base = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><text id="t">AB<tspan>C</tspan></text></svg>'
+        cand = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><text id="t">A<tspan>C</tspan>B</text></svg>'
+        res = svg_audit.diff_svgs(base, cand)
+        self.assertFalse(res["ast_identical"])
+        self.assertTrue(any(m.get("text_changed") is True for m in res["mutations"]))
+
+        # Indentation whitespace around child elements must still compare structurally identical
+        ind_a = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g><rect width="4" height="4"/></g></svg>'
+        ind_b = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n  <g>\n    <rect width="4" height="4"/>\n  </g>\n</svg>'
+        res_ind = svg_audit.diff_svgs(ind_a, ind_b)
+        self.assertTrue(res_ind["ast_identical"])
+
 
 if __name__ == "__main__":
     unittest.main()

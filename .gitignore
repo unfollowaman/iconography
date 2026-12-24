@@ -1,0 +1,18 @@
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+
+# Environment & secrets
+.env
+.env.*
+
+# Generated Layer C release bundles (built reproducibly; never committed on branch)
+dist/

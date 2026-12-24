@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="48" height="48" viewBox="0 0 48 48" onload="void(0)">
+  <style><![CDATA[
+    @import url("https://example.invalid/remote.css");
+    /* </style><script>void(0)</script> */
+  ]]></style>
+  <script type="application/ecmascript">void(0);</script>
+  <a xlink:href="javascript:void(0)">
+    <rect x="4" y="4" width="16" height="16" fill="#2563EB"/>
+  </a>
+  <image href="data:image/svg%2Bxml;utf8,%3Csvg%3E%3C/svg%3E" x="24" y="4" width="16" height="16"/>
+  <rect x="4" y="24" width="16" height="16" fill="#10B981">
+    <animate attributeName="href" from="x" to="y" dur="1s" onbegin="void(0)"/>
+  </rect>
+</svg>

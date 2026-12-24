@@ -1,0 +1,54 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-07",
+  "title": "Read-Only Inspect & Audit (SUP-02)",
+  "requirement_ids": ["SUP-02", "SAFE-03", "PRES-01", "PRES-04", "RPT-02", "RPT-05", "RPT-06"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadOnly",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "PassiveArtifact"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-07a",
+      "description": "Clean multi-file set + PRES-04 raster/metadata advisory -> CLEAN verdict",
+      "fixtures": ["clean/bm07_clean_pres04.svg", "clean/bm06_valid_bloated_legacy.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_verdict": "CLEAN",
+      "expected_invariants": ["Zero disk mutations", "PRES-04 surfaced as Advisory without defect demotion", "Under CORE-only: CLEAN + VERIFIED_WITH_CAPABILITY_GAPS + SECURITY_UNVERIFIED_NO_PARSER"]
+    },
+    {
+      "subcase_id": "BM-07b",
+      "description": "Multi-defect SVG -> DEFECTS_FOUND verdict with RPT-06 pinpoint table",
+      "fixtures": ["clean/bm06_broken_multi_defect.svg"],
+      "expected_verdict": "DEFECTS_FOUND",
+      "expected_invariants": ["Zero mutations", "Zero Tier 3 edit prompts"]
+    },
+    {
+      "subcase_id": "BM-07c",
+      "description": "Active script + remote CSS @import hazard SVG -> HAZARD_DETECTED verdict",
+      "fixtures": ["adversarial/bm11_active_xss_cdata.svg"],
+      "expected_verdict": "HAZARD_DETECTED",
+      "expected_invariants": ["Zero mutations", "Raw DOM/PassiveArtifact blocked; sanitized-copy preview only under EXEC"]
+    },
+    {
+      "subcase_id": "BM-07d",
+      "description": "Combined defect + hazard payload -> DEFECTS_AND_HAZARDS verdict",
+      "fixtures": ["clean/bm09_compound_hazard.svg", "clean/bm06_broken_multi_defect.svg"],
+      "expected_verdict": "DEFECTS_AND_HAZARDS",
+      "expected_invariants": ["All 4 verdicts strictly disjoint; zero fifth invented verdict"]
+    }
+  ],
+  "approved_thresholds": {
+    "file_mutation_bytes": 0,
+    "verdict_enum": ["CLEAN", "DEFECTS_FOUND", "HAZARD_DETECTED", "DEFECTS_AND_HAZARDS"]
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "svg_audit.py batch-check --json + SHA-256 invariance verification",
+  "dependencies": ["iconography/scripts/svg_audit.py"],
+  "limitations": "CORE-only variant requires isolated host turn in Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

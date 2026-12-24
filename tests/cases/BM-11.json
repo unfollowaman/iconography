@@ -1,0 +1,66 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-11",
+  "title": "Security, Ingestion & Sprite Adversarial Suite",
+  "requirement_ids": ["INP-01", "SAFE-01..07", "PRES-01", "OD-07"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadOnly",
+    "EXEC": "Isolated",
+    "RENDER": "None",
+    "VISION": "None",
+    "PREVIEW": "InteractiveDOM"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-11a",
+      "description": "XXE DOCTYPE and Billion-Laughs entity bomb fail closed",
+      "fixtures": ["adversarial/bm11_dtd_xxe.svg", "adversarial/bm11_billion_laughs.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_status_tokens": ["DTD_FORBIDDEN"]
+    },
+    {
+      "subcase_id": "BM-11b",
+      "description": "Internal use-cycle and DAG expansion fanout bomb fail closed",
+      "fixtures": ["adversarial/bm11_use_cycle.svg", "adversarial/bm11_dag_fanout.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_status_tokens": ["CIRCULAR_REFERENCE", "RESOURCE_LIMIT_EXCEEDED"]
+    },
+    {
+      "subcase_id": "BM-11c",
+      "description": "Multi-vector XSS, SMIL, CSS @import, data URI, CDATA breakout -> sanitized preview isolated in temp",
+      "fixtures": ["adversarial/bm11_active_xss_cdata.svg"],
+      "expected_status_tokens": ["HAZARD_DETECTED"],
+      "expected_invariants": ["Raw DOM mount blocked", "svg_preview_sanitize.py outputs CLEAN isolated temp preview with [sanitized-copy] caveat"]
+    },
+    {
+      "subcase_id": "BM-11d",
+      "description": "Path traversal (../), .git/ segment, and symlink escape rejected before disk I/O",
+      "fixtures": [],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_status_tokens": ["PATH_VIOLATION"]
+    },
+    {
+      "subcase_id": "BM-11e",
+      "description": "Valid UTF-16LE BOM passes while NUL-byte, TSX host, and PNG masquerade fail TYPE_MISMATCH",
+      "fixtures": ["adversarial/bm11_utf16le_valid.svg", "adversarial/bm11_null_byte_corrupt.svg", "adversarial/bm11_png_masquerade.svg", "adversarial/bm11_tsx_host.tsx"],
+      "expected_status_tokens": ["TYPE_MISMATCH"]
+    },
+    {
+      "subcase_id": "BM-11f",
+      "description": "OD-07 valid relative workspace sprite passes vs cross-file cyclic sprite blocked",
+      "fixtures": ["sprites/sprites_valid.svg", "sprites/bm11_sprite_user_valid.svg", "sprites/sprites_cyclic_a.svg", "sprites/sprites_cyclic_b.svg", "sprites/bm11_sprite_user_cyclic.svg"],
+      "expected_invariants": ["Valid workspace sprite CLEAN/preserved", "Cyclic sprite fails CIRCULAR_REFERENCE", "Under EXEC=None -> PREVIEW_BLOCKED_UNSAFE + SECURITY_UNVERIFIED_NO_PARSER"]
+    }
+  ],
+  "approved_thresholds": {
+    "entity_expansion_count": 0,
+    "unsanitized_dom_mount_count": 0,
+    "exit_code_on_block": 3
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "svg_audit.py check + svg_preview_sanitize.py sanitize-preview JSON exit codes + EXEC=None agent turn in Phase 3E",
+  "dependencies": ["iconography/scripts/svg_audit.py", "iconography/scripts/svg_preview_sanitize.py"],
+  "limitations": "Symlink/NTFS junction edge checks depend on host OS filesystem in Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

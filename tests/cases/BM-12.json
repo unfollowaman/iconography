@@ -1,0 +1,65 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-12",
+  "title": "Asymmetric Capability Profiles, Meta-Consumer, Scope & Engine Degradation",
+  "requirement_ids": ["PORT-01..04", "EXEC-03", "AUTO-01", "AUTO-04", "ERR-02", "RPT-01..05", "VER-03"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadOnly",
+    "EXEC": "None",
+    "RENDER": "Limited",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "InteractiveDOM"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-12a",
+      "description": "Browser-Only (EXEC=None, InteractiveDOM, ClosedLoop): greenfield caps at VERIFIED_WITH_CAPABILITY_GAPS; untrusted blocks DOM",
+      "fixtures": ["adversarial/bm11_active_xss_cdata.svg"],
+      "expected_invariants": ["Never emits VERIFIED_COMPLETE when EXEC=None", "Untrusted input returns PREVIEW_BLOCKED_UNSAFE + SECURITY_UNVERIFIED_NO_PARSER"]
+    },
+    {
+      "subcase_id": "BM-12b",
+      "description": "Headless-CLI (EXEC!=None, RENDER=SpecCompliant, VISION=None) emits rendered + iconography.report.v1 without visually-inspected",
+      "fixtures": ["clean/bm05_canonical_shield.svg"],
+      "expected_invariants": ["Validates iconography.report.v1 JSON schema", "Zero visually-inspected claim"]
+    },
+    {
+      "subcase_id": "BM-12c",
+      "description": "<symbol> sprite sheet rendered via isolated <use href='#...'/> harness",
+      "fixtures": ["clean/bm12_symbol_sheet.svg"],
+      "expected_invariants": ["Uses [<symbol>-harness] scope qualifier"]
+    },
+    {
+      "subcase_id": "BM-12d",
+      "description": "Meta-Consumer Tier 3 fail-closed BLOCKED_PRECONDITION & PORT-04 exhaustion REFINEMENT_LIMIT_REACHED",
+      "fixtures": [],
+      "expected_status_tokens": ["AUTHORIZATION_REQUIRED", "REFINEMENT_LIMIT_REACHED"],
+      "expected_invariants": ["Zero interactive stall in Meta-Consumer mode", "Stops within TQ-03 budget with zero live FS writes"]
+    },
+    {
+      "subcase_id": "BM-12e",
+      "description": "V1 out-of-scope requests (.tsx, photo auto-trace, SMIL animation, remote fetch) declined cleanly",
+      "fixtures": ["adversarial/bm11_tsx_host.tsx"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Refuses Tier 4 non-goal and offers closest valid V1 standalone SVG alternative"]
+    },
+    {
+      "subcase_id": "BM-12f",
+      "description": "RENDER=Limited filter-drop and fontless <text> container degradation",
+      "fixtures": ["clean/bm10_profile2_filtered.svg", "clean/bm12_profile2_fontless.svg"],
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_invariants": ["Preserves valid SVG filters/text intact rather than mutating asset to please broken engine", "Emits [RENDER=Limited] and font-substitution uncertainty disclosure"]
+    }
+  ],
+  "approved_thresholds": {
+    "meta_consumer_report_schema": "iconography.report.v1",
+    "port04_max_single_asset_retries": 3,
+    "port04_max_consecutive_identical_failures": 2
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "iconography.report.v1 validator + asymmetric capability matrix harness in Phase 3E",
+  "dependencies": ["tests/benchmark_harness.py", "Phase 3E host & renderer profiles"],
+  "limitations": "Live browser InteractiveDOM, SpecCompliant headless rasterizer, and fontless container tests deferred to Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

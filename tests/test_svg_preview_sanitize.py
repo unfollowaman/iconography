@@ -282,6 +282,78 @@ class TestPreviewSanitize(unittest.TestCase):
             if res.get("ephemeral_out_dir"):
                 sps.cleanup_preview_dir(res["ephemeral_out_dir"])
 
+    def test_cleanup_sentinel_binding_rejects_corrupt_wrong_tool_and_foreign_dir_new05(self) -> None:
+        clean = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="4" height="4"/></svg>'
+        victim = tempfile.mkdtemp(prefix="iconography-victim-")
+        victim_file = os.path.join(victim, "keep.txt")
+        with open(victim_file, "w", encoding="utf-8") as fh:
+            fh.write("do-not-delete")
+        sentinel_p = os.path.join(victim, sps.PREVIEW_SENTINEL)
+        real_res = sps.sanitize_preview_bytes(clean, source_label="legit.svg")
+        try:
+            self.assertEqual(real_res["exit_code"], 0)
+            real_sent_path = os.path.join(real_res["ephemeral_out_dir"], sps.PREVIEW_SENTINEL)
+            with open(real_sent_path, "r", encoding="utf-8") as fh:
+                real_sent = json.load(fh)
+            self.assertEqual(real_sent["schema_version"], svg_audit.SCHEMA_VERSION)
+            self.assertEqual(real_sent["tool"], sps.TOOL_NAME)
+            self.assertEqual(
+                os.path.realpath(real_sent["ephemeral_out_dir"]),
+                os.path.realpath(real_res["ephemeral_out_dir"]),
+            )
+
+            # 1. Corrupt sentinel
+            with open(sentinel_p, "w", encoding="utf-8") as fh:
+                fh.write("{not-json")
+            r_bad = sps.cleanup_preview_dir(victim)
+            self.assertEqual(r_bad["exit_code"], 3)
+            self.assertEqual(r_bad["error_code"], "PATH_VIOLATION")
+            self.assertTrue(os.path.isfile(victim_file))
+
+            # 2. Wrong tool / missing binding
+            with open(sentinel_p, "w", encoding="utf-8") as fh:
+                json.dump({"schema_version": svg_audit.SCHEMA_VERSION, "tool": "other", "ephemeral_out_dir": victim}, fh)
+            r_tool = sps.cleanup_preview_dir(victim)
+            self.assertEqual(r_tool["exit_code"], 3)
+            self.assertEqual(r_tool["error_code"], "PATH_VIOLATION")
+
+            # 3. Valid sentinel copied from another directory
+            with open(sentinel_p, "w", encoding="utf-8") as fh:
+                json.dump(real_sent, fh)
+            r_foreign = sps.cleanup_preview_dir(victim)
+            self.assertEqual(r_foreign["exit_code"], 3)
+            self.assertEqual(r_foreign["error_code"], "PATH_VIOLATION")
+            self.assertTrue(os.path.isfile(victim_file))
+        finally:
+            if real_res.get("ephemeral_out_dir"):
+                sps.cleanup_preview_dir(real_res["ephemeral_out_dir"])
+            shutil.rmtree(victim, ignore_errors=True)
+
+    def test_css_semicolon_unclosed_url_and_quoted_braces_sanitized_new06(self) -> None:
+        cases = [
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect style="fill: url(https://evil.invalid/a;b)" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.a { fill: url(https://evil.invalid/a;b); }</style><rect class="a" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.a { fill: url(https://evil.invalid/a; }</style><rect class="a" width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0 L10 10" marker-end="url(https://evil.invalid/m"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.a { content: "}"; fill: url(https://evil.invalid/a); }</style><rect class="a" width="10" height="10"/></svg>',
+        ]
+        for idx, payload in enumerate(cases):
+            res = sps.sanitize_preview_bytes(payload, source_label=f"css_{idx}.svg")
+            try:
+                self.assertEqual(res["exit_code"], 0, msg=f"Case {idx} failed: {res}")
+                with open(res["sanitized_preview_path"], "r", encoding="utf-8") as fh:
+                    out_xml = fh.read()
+                self.assertNotIn("evil.invalid", out_xml)
+                self.assertNotIn("url(", out_xml.lower())
+                if idx == 4:
+                    self.assertIn('content: "}"', out_xml)
+                re_a = svg_audit.audit_svg_file(res["sanitized_preview_path"], mode="audit")
+                self.assertEqual(re_a["exit_code"], 0)
+                self.assertEqual(re_a["asset_audit_verdict"], "CLEAN")
+            finally:
+                if res.get("ephemeral_out_dir"):
+                    sps.cleanup_preview_dir(res["ephemeral_out_dir"])
+
 
 def _has_appuser() -> bool:
     if pwd is None or not hasattr(os, "geteuid") or os.geteuid() != 0:

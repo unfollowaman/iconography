@@ -1,0 +1,61 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-08",
+  "title": "Mode 4 Batch & Pre-Commit Isolation (ERR-03)",
+  "requirement_ids": ["MODE-04", "BATCH-01..05", "ERR-03", "OUT-01", "OUT-03", "VER-05"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "None",
+    "VISION": "None",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-08a",
+      "description": "Unanchored 6-icon batch stops after 1-2 pilot samples at Tier 3",
+      "fixtures": [],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Emits Set Style Contract + 1-2 pilot candidates only before full run"]
+    },
+    {
+      "subcase_id": "BM-08b",
+      "description": "Anchored 6-icon batch with defect on item 5 under atomic-all -> 0 live writes",
+      "fixtures": ["clean/bm04_coupled_card.svg"],
+      "expected_outcome_state": "FAILED_VERIFICATION",
+      "expected_invariants": ["0 live workspace files written (Halt-Before-First-Overwrite)", "6-row SKIPPED_* status ledger"]
+    },
+    {
+      "subcase_id": "BM-08c",
+      "description": "Authorized commit-valid-with-ledger persisting 4 of 6 items",
+      "fixtures": [],
+      "expected_outcome_state": "COMPLETED_PARTIAL",
+      "expected_invariants": ["4 COMMITTED, 2 SKIPPED_FAILED with 1:1 disk sha256 fidelity"]
+    },
+    {
+      "subcase_id": "BM-08d",
+      "description": "Simulated mid-commit sequential FS I/O error on item 4 under EXEC=None + FS=ReadWrite",
+      "fixtures": [],
+      "expected_outcome_state": "FAILED_VERIFICATION",
+      "expected_status_tokens": ["IO_COMMIT_ABORTED"],
+      "expected_invariants": ["Halts immediately", "Compensating restoration attempted", "Emits honest STAGED_ROLLED_BACK / ROLLBACK_FAILED / IO_ABORTED states"]
+    },
+    {
+      "subcase_id": "BM-08e",
+      "description": "FS=None phased batch 4+4 inline emission",
+      "fixtures": [],
+      "expected_outcome_state": "COMPLETED_PARTIAL",
+      "expected_invariants": ["Turn 1 emits Set Style Contract + full N=8 ID ledger + slice 1..4 ('Emitted 4 of 8; Pending 4')"]
+    }
+  ],
+  "approved_thresholds": {
+    "atomic_all_writes_on_single_failure": 0,
+    "ledger_to_disk_parity": "1:1 exact"
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "iconography/scripts/svg_stage.py commit --policy atomic-all|commit-valid-with-ledger + isolated temp directory SHA-256 audit",
+  "dependencies": ["iconography/scripts/svg_stage.py", "Phase 3E runner"],
+  "limitations": "Sequential I/O failure simulation and multi-turn phased emission run in Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

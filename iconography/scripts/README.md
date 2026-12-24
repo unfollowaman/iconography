@@ -95,9 +95,9 @@ Key JSON envelope fields (`check` / multi-file):
 
 ### 2. `svg_preview_sanitize.py`
 
-Produces an isolated, unique per-invocation sanitized copy (`<slug>.<pid>-<hex6>.sanitized-preview.svg`, prefixing `svg-` when the derived stem matches a Windows reserved device name) strictly inside a dedicated OS temp subdirectory (never overlapping `--workspace-root`, never mutating the source SVG, and never clobbering or deleting pre-existing files on failure).
+Produces an isolated, unique per-invocation sanitized copy (`<slug>.<pid>-<hex6>.sanitized-preview.svg`, prefixing `svg-` when the derived stem matches a Windows reserved device name) strictly inside a dedicated OS temp subdirectory (never overlapping `--workspace-root`, never mutating the source SVG, and never clobbering or deleting pre-existing files on failure) alongside a directory-bound `.iconography_preview_sentinel.json` (`schema_version`, `tool`, `ephemeral_out_dir`, digests) validated before `cleanup`.
 
-Strips `<script>`, `<foreignObject>`, active elements, event handlers, SMIL elements (including `<discard>`), comments, PIs, CDATA wrappers, external/workspace sprite refs, CSS comments/escapes/`@import`/`@namespace`/`@font-face`/`cursor`/external `url()`, deduplicates `href`+`xlink:href`, preserves logical mixed-content node order (`<text>A<tspan>B</tspan>C</text>`), preserves verified benign `data:image/{png,jpeg,webp}` rasters, structurally promotes `xmlns:xlink="http://www.w3.org/1999/xlink"`, writes to disk only after strict `mode="audit"` re-audit passes `CLEAN`, and wraps pre-sanitize or re-audit blocks into `PREVIEW_BLOCKED_UNSAFE` (`exit=3`) with `cause_code`.
+Strips `<script>`, `<foreignObject>`, active elements, event handlers, SMIL elements (including `<discard>`), comments, PIs, CDATA wrappers, external/workspace sprite refs, CSS comments/escapes/`@import`/`@namespace`/`@font-face`/`cursor`/external or unclosed `url()`/malformed unclosed rules (while preserving `>` combinators and quoted braces such as `content: "}"`), deduplicates `href`+`xlink:href`, preserves logical mixed-content node order (`<text>A<tspan>B</tspan>C</text>`), preserves verified benign `data:image/{png,jpeg,webp}` rasters, structurally promotes `xmlns:xlink="http://www.w3.org/1999/xlink"`, writes to disk only after strict `mode="audit"` re-audit passes `CLEAN`, and wraps pre-sanitize or re-audit blocks into `PREVIEW_BLOCKED_UNSAFE` (`exit=3`) with `cause_code`.
 
 ```bash
 # Produce isolated preview copy from workspace file or stdin
@@ -117,7 +117,7 @@ JSON output keys (`sanitize-preview`): `schema_version`, `tool`, `subcommand`, `
 
 ### 3. `svg_stage.py`
 
-Staged write workflow with zero live touches during `stage-validate`, centralized path-overlap and unsafe-root rejection (forbidding `--staging-dir` equal to, nested inside, or enclosing `--workspace-root`, filesystem root, home directory, OS temp root, or enclosing `cwd`), bounded pre-decode/post-decode `candidate_bytes` checks, explicit overwrite & hazard-preservation authorization, TOCTOU SHA-256 verification, same-directory temp write + `fsync` + `os.replace()`, compensating rollback (including empty newly-created parent dirs) on mid-commit or ledger-write `OSError`, and receipt-bound TOCTOU-rechecked cleanup.
+Staged write workflow with zero live touches during `stage-validate` (automatically invalidating any pre-existing `_stage_receipt.json` / `_commit_ledger.json` when reusing `--staging-dir`), centralized path-overlap and unsafe-root rejection (forbidding `--staging-dir` equal to, nested inside, or enclosing `--workspace-root`, filesystem root, home directory, OS temp root, or enclosing `cwd`), bounded pre-decode/post-decode `candidate_bytes` checks, explicit overwrite & hazard-preservation authorization, TOCTOU SHA-256 verification, same-directory temp write + `fsync` + `os.replace()`, compensating rollback (including empty newly-created parent dirs) on mid-commit or ledger-write `OSError`, and receipt-bound TOCTOU-rechecked cleanup.
 
 Every commit response explicitly records:
 `"commit_guarantee": "per-file-os-replace-only (no multi-file OS transaction)"`.
@@ -208,4 +208,4 @@ Run all synthetic-cleanroom unit, security, regression, non-root permission-fail
 python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v
 ```
 
-On Linux x86_64 with `appuser` (`uid=1000`), `50` tests execute and pass natively/mocked, while `4` platform-gated native Windows/macOS tests skip cleanly (`54` total collected).
+On Linux x86_64 with `appuser` (`uid=1000`), `55` tests execute and pass natively/mocked, while `4` platform-gated native Windows/macOS tests skip cleanly (`59` total collected).

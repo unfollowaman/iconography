@@ -167,7 +167,12 @@ def _sanitize_css_value(prop: str, val: str, stripped_vectors: Set[str]) -> Opti
         stripped_vectors.add("css-active-func")
         return None
 
-    for raw_url in svg_audit.extract_css_urls(decoded):
+    urls_found, had_unclosed_url = svg_audit.extract_css_urls_with_status(decoded)
+    if had_unclosed_url:
+        stripped_vectors.add("css-unclosed-url")
+        return None
+
+    for raw_url in urls_found:
         kind, _detail = svg_audit.classify_uri(
             raw_url,
             allow_same_doc_fragment=True,
@@ -262,9 +267,10 @@ def _sanitize_style_block(raw_css: str, stripped_vectors: Set[str]) -> str:
     cleaned = _strip_unsafe_css_at_rules(cleaned, stripped_vectors)
 
     safe_rules: List[str] = []
-    for m in re.finditer(r"([^{}@;]+)\{([^{}]+)\}", cleaned):
-        selector_raw = m.group(1).strip()
-        body_raw = m.group(2)
+    rule_blocks, had_unclosed_block = svg_audit._iter_css_rule_blocks(cleaned)
+    if had_unclosed_block:
+        stripped_vectors.add("css-unclosed-rule")
+    for selector_raw, body_raw in rule_blocks:
         if not selector_raw or "<" in selector_raw or not re.match(r"^[A-Za-z0-9_#.\s>+~*,:\[\]=\"'\-()]+$", selector_raw):
             stripped_vectors.add("css-unsafe-selector")
             continue
@@ -566,7 +572,9 @@ def sanitize_preview_bytes(
             sfd = os.open(sentinel_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(sfd, "w", encoding="utf-8") as sf:
                 json.dump({
+                    "schema_version": svg_audit.SCHEMA_VERSION,
                     "tool": TOOL_NAME,
+                    "ephemeral_out_dir": os.path.normpath(os.path.realpath(os.path.abspath(ephemeral_dir))),
                     "source_sha256": input_sha,
                     "sanitized_sha256": sanitized_sha,
                 }, sf)
@@ -657,6 +665,40 @@ def cleanup_preview_dir(temp_dir: str, workspace_root: Optional[str] = None) -> 
                 "PATH_VIOLATION",
                 f"Refusing to remove unverified directory lacking {PREVIEW_SENTINEL}.",
             )
+        st_sent = os.lstat(sentinel)
+        if st_sent.st_size <= 0 or st_sent.st_size > 65_536:
+            raise svg_audit.AuditAbort(
+                "PATH_VIOLATION",
+                f"Preview cleanup sentinel '{PREVIEW_SENTINEL}' has invalid size ({st_sent.st_size} bytes).",
+            )
+        with open(sentinel, "rb") as sfh:
+            raw_sent = sfh.read(65_537)
+        if len(raw_sent) > 65_536:
+            raise svg_audit.AuditAbort("PATH_VIOLATION", f"Preview cleanup sentinel '{PREVIEW_SENTINEL}' exceeds size limit.")
+        try:
+            sent_data = json.loads(raw_sent.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise svg_audit.AuditAbort(
+                "PATH_VIOLATION",
+                f"Malformed preview cleanup sentinel JSON: {exc}",
+            ) from exc
+        if not isinstance(sent_data, dict):
+            raise svg_audit.AuditAbort("PATH_VIOLATION", "Preview cleanup sentinel root must be a JSON object.")
+        if sent_data.get("tool") != TOOL_NAME:
+            raise svg_audit.AuditAbort("PATH_VIOLATION", "Preview cleanup sentinel tool identity mismatch.")
+        if sent_data.get("schema_version") != svg_audit.SCHEMA_VERSION:
+            raise svg_audit.AuditAbort("PATH_VIOLATION", "Preview cleanup sentinel schema_version mismatch.")
+        sent_dir = sent_data.get("ephemeral_out_dir")
+        if not isinstance(sent_dir, str) or not sent_dir.strip():
+            raise svg_audit.AuditAbort("PATH_VIOLATION", "Preview cleanup sentinel missing ephemeral_out_dir binding.")
+        svg_audit.validate_lexical_path(sent_dir)
+        if _norm_abs(sent_dir) != norm_dir:
+            raise svg_audit.AuditAbort(
+                "PATH_VIOLATION",
+                f"Preview cleanup sentinel directory binding mismatch for '{temp_dir}'.",
+            )
+        if svg_audit.is_reparse_or_symlink(abs_dir) or _norm_abs(abs_dir) != norm_dir or svg_audit.is_reparse_or_symlink(sentinel):
+            raise svg_audit.AuditAbort("PATH_VIOLATION", f"Preview directory failed pre-delete verification: '{temp_dir}'.")
         shutil.rmtree(abs_dir)
         return {
             "schema_version": svg_audit.SCHEMA_VERSION,

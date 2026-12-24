@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
+  <defs>
+    <filter id="card-shadow" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="6" y="4" width="148" height="112" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.25"/>
+    </filter>
+    <mask id="fade-mask" maskUnits="userSpaceOnUse" x="24" y="20" width="112" height="72">
+      <rect x="24" y="20" width="112" height="72" rx="8" fill="#FFFFFF"/>
+    </mask>
+  </defs>
+  <rect x="24" y="20" width="112" height="72" rx="8" fill="#E0F2FE" filter="url(#card-shadow)"/>
+  <g mask="url(#fade-mask)">
+    <circle cx="80" cy="56" r="22" fill="#0284C7"/>
+  </g>
+</svg>

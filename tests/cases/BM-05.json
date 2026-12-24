@@ -1,0 +1,47 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-05",
+  "title": "Standalone Variations (Mode 3)",
+  "requirement_ids": ["MODE-03", "ENG-13", "ENG-15", "OUT-02", "PRES-02", "VER-05"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "SpecCompliant",
+    "VISION": "ClosedLoop",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-05a",
+      "description": "Light + dark standalone variants from canonical shield source",
+      "fixtures": ["clean/bm05_canonical_shield.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_claims_present": ["batch-verified"],
+      "expected_invariants": ["Canonical source byte-identical SHA-256", "2 concrete light/dark standalone files emitted", "Cross-sibling NCName ID uniqueness"]
+    },
+    {
+      "subcase_id": "BM-05b",
+      "description": "6-character wordmark lockup triggers Profile 2 transition with ENG-13 clearances",
+      "fixtures": ["clean/bm05_canonical_shield.svg"],
+      "expected_outcome_state": "VERIFIED_COMPLETE",
+      "expected_invariants": ["Profile 1 -> Profile 2 transition disclosed", "Live <text> >= 20% H / >= 25% V clearances + generic fallback"]
+    },
+    {
+      "subcase_id": "BM-05c",
+      "description": "Defective canonical source pauses at Mode 3 Tier 3 canonical defect gate",
+      "fixtures": ["clean/bm05_defective_canonical.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Canonical source SHA-256 untouched; Meta-Consumer requires canonical_defect_policy"]
+    }
+  ],
+  "approved_thresholds": {
+    "canonical_source_mutation_bytes": 0,
+    "cross_sibling_id_collisions": 0
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "SHA-256 lock check + svg_audit.py batch-check + Phase 3E contact-sheet inspection",
+  "dependencies": ["iconography/scripts/svg_audit.py", "Phase 3E renderer"],
+  "limitations": "Contact-sheet batch-verified judgment requires ClosedLoop visual harness in Phase 3E",
+  "status": "IMPLEMENTED_NOT_RUN"
+}

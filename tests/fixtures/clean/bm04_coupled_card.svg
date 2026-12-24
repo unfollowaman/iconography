@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="48" height="48" viewBox="0 0 48 48" class="ui-card-badge" data-component="status-badge" aria-labelledby="badge-title" role="img">
+  <title id="badge-title">Active Status</title>
+  <!-- External coupling hook anchor: preserve class, data-*, and comments -->
+  <style>
+    :root { --badge-bg: #1D4ED8; }
+    .badge-surface { fill: #93C5FD; }
+    #outer-frame.badge-surface { fill: var(--badge-bg, #1D4ED8); }
+  </style>
+  <rect id="outer-frame" class="badge-surface" data-role="frame" x="4" y="4" width="40" height="40" rx="8" sodipodi:nodetypes="ssss"/>
+  <circle id="center-dot" cx="24" cy="24" r="8" fill="#FFFFFF"/>
+</svg>

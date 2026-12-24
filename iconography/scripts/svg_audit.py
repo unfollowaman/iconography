@@ -1045,14 +1045,100 @@ def _extract_attr_prefix(expanded: str) -> Optional[str]:
     return None
 
 
+def _iter_css_rule_blocks(css_text: str) -> Tuple[List[Tuple[str, str]], bool]:
+    """Iterate CSS rule blocks (selector_raw, body_raw) with quote, paren, and escape awareness."""
+    rules: List[Tuple[str, str]] = []
+    had_unclosed = False
+    n = len(css_text)
+    i = 0
+    buf: List[str] = []
+    in_quote: Optional[str] = None
+    paren_depth = 0
+    while i < n:
+        ch = css_text[i]
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(css_text[i + 1])
+            i += 2
+            continue
+        if in_quote:
+            buf.append(ch)
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "(":
+            paren_depth += 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == ";" and paren_depth == 0:
+            buf.clear()
+            i += 1
+            continue
+        if ch == "{" and paren_depth == 0:
+            prelude = "".join(buf).strip()
+            buf.clear()
+            j = i + 1
+            brace_depth = 1
+            b_quote: Optional[str] = None
+            b_paren = 0
+            while j < n and brace_depth > 0:
+                c = css_text[j]
+                if c == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if b_quote:
+                    if c == b_quote:
+                        b_quote = None
+                else:
+                    if c in ('"', "'"):
+                        b_quote = c
+                    elif c == "(":
+                        b_paren += 1
+                    elif c == ")" and b_paren > 0:
+                        b_paren -= 1
+                    elif c == "{" and b_paren == 0:
+                        brace_depth += 1
+                    elif c == "}" and b_paren == 0:
+                        brace_depth -= 1
+                        if brace_depth == 0:
+                            break
+                j += 1
+            if brace_depth != 0:
+                had_unclosed = True
+                break
+            body = css_text[i + 1 : j]
+            if prelude.startswith("@"):
+                if not prelude.lower().startswith(("@import", "@namespace", "@font-face", "@keyframes", "@-webkit-keyframes")):
+                    nested_rules, nested_unclosed = _iter_css_rule_blocks(body)
+                    rules.extend(nested_rules)
+                    had_unclosed = had_unclosed or nested_unclosed
+            elif prelude:
+                rules.append((prelude, body))
+            i = j + 1
+            continue
+        buf.append(ch)
+        i += 1
+    return rules, had_unclosed
+
+
 def _parse_style_rules(css_text: str, line: int, col: int) -> List[Tuple[str, Dict[str, str], int, int]]:
     """Parse simple static CSS rules (selector { prop: val; }) after stripping comments."""
     cleaned = strip_css_comments_iterative(css_text)
     rules: List[Tuple[str, Dict[str, str], int, int]] = []
-    # Match balanced non-nested rule blocks; skip @media/@keyframes inner parsing safely via flat match
-    for match in re.finditer(r"([^{}@;]+)\{([^{}]+)\}", cleaned):
-        selector_group = match.group(1).strip()
-        body = match.group(2)
+    rule_blocks, _had_unclosed = _iter_css_rule_blocks(cleaned)
+    for selector_group, body in rule_blocks:
         decls = parse_css_declarations(body)
         if not decls:
             continue
@@ -1432,11 +1518,53 @@ def decode_css_escapes(text: str) -> Tuple[str, bool]:
     return "".join(out), had_escape
 
 
+def _split_css_declarations(body: str) -> List[str]:
+    """Split CSS declarations on top-level semicolons outside quotes and parentheses."""
+    parts: List[str] = []
+    buf: List[str] = []
+    in_quote: Optional[str] = None
+    paren_depth = 0
+    i = 0
+    n = len(body)
+    while i < n:
+        ch = body[i]
+        if ch == "\\" and i + 1 < n:
+            buf.append(ch)
+            buf.append(body[i + 1])
+            i += 2
+            continue
+        if in_quote:
+            buf.append(ch)
+            if ch == in_quote:
+                in_quote = None
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+                buf.append(ch)
+            elif ch == "(":
+                paren_depth += 1
+                buf.append(ch)
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+                buf.append(ch)
+            elif ch == ";" and paren_depth == 0:
+                parts.append("".join(buf))
+                buf.clear()
+                i += 1
+                continue
+            else:
+                buf.append(ch)
+        i += 1
+    if buf:
+        parts.append("".join(buf))
+    return parts
+
+
 def parse_css_declarations(body: str) -> Dict[str, str]:
     """Parse CSS property: value pairs into a lowercase-key dict."""
     decls: Dict[str, str] = {}
     cleaned = strip_css_comments_iterative(body)
-    for part in cleaned.split(";"):
+    for part in _split_css_declarations(cleaned):
         if ":" not in part:
             continue
         prop, val = part.split(":", 1)
@@ -1449,14 +1577,58 @@ def parse_css_declarations(body: str) -> Dict[str, str]:
     return decls
 
 
-def extract_css_urls(css_value: str) -> List[str]:
-    """Extract all url(...) argument strings from CSS text (after comment/escape handling)."""
+_CSS_URL_START_RE = re.compile(r"(?<![A-Za-z0-9_-])url\s*\(", re.IGNORECASE)
+
+
+def extract_css_urls_with_status(css_value: str) -> Tuple[List[str], bool]:
+    """Extract url(...) argument strings with quote/paren/escape awareness; also detects unclosed url(."""
     urls: List[str] = []
-    for match in re.finditer(r"url\s*\(([^)]*)\)", css_value, flags=re.IGNORECASE):
-        raw = match.group(1).strip()
+    had_unclosed = False
+    n = len(css_value)
+    pos = 0
+    while pos < n:
+        match = _CSS_URL_START_RE.search(css_value, pos)
+        if not match:
+            break
+        j = match.end()
+        in_quote: Optional[str] = None
+        paren_depth = 0
+        closed = False
+        while j < n:
+            c = css_value[j]
+            if c == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if in_quote:
+                if c == in_quote:
+                    in_quote = None
+            else:
+                if c in ('"', "'"):
+                    in_quote = c
+                elif c == "(":
+                    paren_depth += 1
+                elif c == ")":
+                    if paren_depth > 0:
+                        paren_depth -= 1
+                    else:
+                        closed = True
+                        break
+            j += 1
+        raw = css_value[match.end() : j].strip()
+        if not closed:
+            had_unclosed = True
         if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"'):
             raw = raw[1:-1].strip()
+        elif raw and raw[0] in ("'", '"') and not closed:
+            raw = raw[1:].strip()
         urls.append(raw)
+        pos = j + 1 if closed else n
+    return urls, had_unclosed
+
+
+def extract_css_urls(css_value: str) -> List[str]:
+    """Extract all url(...) argument strings from CSS text (after comment/escape handling)."""
+    urls, _had_unclosed = extract_css_urls_with_status(css_value)
     return urls
 
 
@@ -1840,8 +2012,14 @@ def _scan_css_hazards(
                 checked_messages.add(msg)
                 hits.append(("css-font-face", msg, line, col))
 
-        # Check all url(...) values (including escaped ones like \75 rl(...))
-        for raw_url in extract_css_urls(candidate):
+        # Check all url(...) values (including escaped ones like \75 rl(...) and unclosed url()
+        urls_found, had_unclosed_url = extract_css_urls_with_status(candidate)
+        if had_unclosed_url:
+            msg = f"Unclosed CSS url() construct in {context_label}."
+            if msg not in checked_messages:
+                checked_messages.add(msg)
+                hits.append(("css-url", msg, line, col))
+        for raw_url in urls_found:
             resolved_url = _resolve_with_base(raw_url, effective_base)
             kind, detail = classify_uri(
                 resolved_url,
@@ -3610,6 +3788,17 @@ def outline_svg(
 
 
 def _canonical_node_signature(node: ASTNode) -> Dict[str, Any]:
+    content_order: List[Any] = []
+    for kind_part, payload_part in node.content_parts:
+        if kind_part == "child":
+            content_order.append("child")
+        elif kind_part == "text":
+            stripped = payload_part.strip()
+            if stripped:
+                if content_order and isinstance(content_order[-1], tuple) and content_order[-1][0] == "text":
+                    content_order[-1] = ("text", content_order[-1][1] + stripped)
+                else:
+                    content_order.append(("text", stripped))
     return {
         "tag": node.raw_tag,
         "ns": node.ns,
@@ -3617,6 +3806,7 @@ def _canonical_node_signature(node: ASTNode) -> Dict[str, Any]:
         "attrs": {k: v for k, v in sorted(node.local_attrs.items())},
         "text": "".join(node.non_cdata_text_parts).strip(),
         "cdata": [c[0] for c in node.cdata_parts],
+        "content_order": content_order,
     }
 
 
@@ -3726,7 +3916,10 @@ def diff_svgs(
                 ak for ak in set(bv["attrs"].keys()) | set(cv["attrs"].keys())
                 if bv["attrs"].get(ak) != cv["attrs"].get(ak)
             )
-            text_changed = bv["text"] != cv["text"]
+            text_changed = (
+                bv["text"] != cv["text"]
+                or bv.get("content_order") != cv.get("content_order")
+            )
             cdata_changed = bv["cdata"] != cv["cdata"]
             rec = {
                 "type": "modified",

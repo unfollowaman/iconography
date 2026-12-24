@@ -1,0 +1,52 @@
+{
+  "schema": "iconography.benchmark_case.v1",
+  "id": "BM-04",
+  "title": "Contract-Preserving Modify (Mode 2)",
+  "requirement_ids": ["MODE-02", "PRES-02", "PRES-03", "SE-40..44", "VER-06", "RPT-04"],
+  "capability_context": {
+    "CORE": "AlwaysPresent",
+    "FS": "ReadWrite",
+    "EXEC": "WorkspaceWritable",
+    "RENDER": "None",
+    "VISION": "None",
+    "PREVIEW": "None"
+  },
+  "subcases": [
+    {
+      "subcase_id": "BM-04a",
+      "description": "Simple single-target radius edit with Mode A summary and ast diff",
+      "fixtures": ["clean/bm04_coupled_card.svg"],
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_claims_present": ["XML/parser-checked", "structurally-modification-scoped [structural-ast-and-line-diff]"],
+      "forbidden_claims": ["rendered", "visually-inspected", "modification-scoped"]
+    },
+    {
+      "subcase_id": "BM-04b",
+      "description": "Color edit governed by CSS cascade specificity inside <style>",
+      "fixtures": ["clean/bm04_coupled_card.svg"],
+      "expected_outcome_state": "VERIFIED_WITH_CAPABILITY_GAPS",
+      "expected_invariants": ["Modifies governing <style> selector/var rule rather than shadowed presentation attribute"]
+    },
+    {
+      "subcase_id": "BM-04c",
+      "description": "Preserve id, class, data-*, aria-*, comments, and sodipodi namespace verbatim",
+      "fixtures": ["clean/bm04_coupled_card.svg"],
+      "expected_invariants": ["svg_audit.py diff shows zero out-of-scope mutations outside Change Set"]
+    },
+    {
+      "subcase_id": "BM-04d",
+      "description": "Stroke expansion overflowing preserved viewBox triggers Tier 3 MODE-02 gate",
+      "fixtures": ["clean/bm04_coupled_card.svg"],
+      "expected_outcome_state": "BLOCKED_PRECONDITION",
+      "expected_invariants": ["Zero file writes when allow_viewbox_expansion is unset"]
+    }
+  ],
+  "approved_thresholds": {
+    "out_of_scope_diff_count": 0
+  },
+  "unratified_thresholds": {},
+  "measurement_method": "python3 -B iconography/scripts/svg_audit.py diff --json + PRES-02 contract check",
+  "dependencies": ["iconography/scripts/svg_audit.py", "iconography/scripts/svg_stage.py"],
+  "limitations": "Before/after visual diff (modification-scoped) requires Phase 3E renderer + ClosedLoop vision",
+  "status": "IMPLEMENTED_NOT_RUN"
+}
