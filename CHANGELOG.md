@@ -3,11 +3,19 @@
 All notable architecture, specification, implementation, and packaging changes for **ICONOGRAPHY** are documented here.
 
 > [!NOTE]
-> Versioning follows **Semantic Versioning (`SemVer 2.0.0`)**. Entries below record completed authoring and suite-construction work only; **no stable production release or GitHub Release has been published**, and **integrated Phase 3E testing across `BM-01`–`BM-12` and live target platforms remains `NOT_RUN`**.
+> Versioning follows **Semantic Versioning (`SemVer 2.0.0`)**. Entries below record completed authoring, offline verification, packaging reproducibility checks, and targeted `F-01`/`F-02` remediations only; **no stable production release, release tag, or GitHub Release has been published**, and **external Phase 3E verification** (native Windows/macOS, external SVG renderers, live LLM behavioral evaluation, and live target-platform installations) remains **`BLOCKED` / `NOT_RUN`**.
 
 ---
 
-## [Unreleased] — `2.0.0-dev` (Phase 3B + 3C + 3D Unified Implementation)
+## [Unreleased] — `2.0.0-dev` (Phase 3B–3E Offline Verification & `F-01`/`F-02` Remediation)
+
+### Verified & Remediated — Phase 3E Offline Scope (`PHASE_3E_CONDITIONAL_PASS`)
+- **Integrated Linux/Offline Verification:** Confirmed frozen `SPECIFICATION.md` integrity, Layer A neutrality and `784 / 2,890` line compliance, genuine unprivileged (`uid=1000`) `0o555` atomic rollback, bit-for-bit reproducible `tools/build_dist.py` builds across all 5 lite-bundle tiers, and `34 / 34` immutable B2 fixtures (`PHASE_3E_INTEGRATED_VERIFICATION_REPORT.md`).
+- **Targeted `F-01` & `F-02` Remediations:**
+  - **`F-01` (Trailing-Whitespace & Reserved-Stem Path Validation):** Removed pre-check `.strip()` masking in `svg_audit.validate_lexical_path()` and `check_extension_allowed()`, and tightened `_has_windows_reserved_component()` so `"trailing_space.svg "` and `"CON .svg"` fail closed (`rc=3`, `PATH_VIOLATION`) with zero disk writes.
+  - **`F-02` (`ENG-02` Pure `<symbol>` Sprite-Sheet Exemption & Benchmark Baseline Annotations):** Implemented `SPECIFICATION.md` §8.1 pure `<symbol>` sprite-sheet root `viewBox` exemption in `svg_audit.py` (`bm12_symbol_sheet.svg` -> `CLEAN`), preserved `OD-04` `--baseline auto -> strict11` behavior, and documented `--baseline modern` on `BM-07c`, `BM-11c`, and `BM-11f` (`PHASE_3E_F01_F02_REMEDIATION_REPORT.md`).
+- **Cross-Layer Interconnectivity, Clean-Install & Subcase Matrix:** Added `tests/test_interconnectivity_and_packaging.py` verifying Layer A `[[doc-id]]`/slot/contract parity, standalone ZIP clean-install execution outside the repository, `benchmark_harness.py` contract checks, and offline `BM-03`–`BM-12` fixture assertions (`65/65` runnable tests passing across `69` total tests; `4` native Windows/macOS skips), documented subcase-by-subcase in `docs/architecture/validation/PHASE_3E_SUBCASE_EXECUTION_MATRIX.md`.
+- **Remaining External Blockers (`F-03` Out of Scope):** `tests/benchmark_harness.py` remains validate-only / dry-run-only (`F-03` unchanged); native Windows, native macOS, qualified SVG renderers (`resvg`/`rsvg-convert`/Chromium), live LLM turns, and live platform uploads remain **`BLOCKED` / `NOT_RUN`**.
 
 ### Added — Layer A Universal Core (Phase 3B)
 - Authored all **13** dependency-free, tool-neutral Markdown files under `iconography/`:
@@ -27,14 +35,14 @@ All notable architecture, specification, implementation, and packaging changes f
 ### Added — Golden Benchmark Suite `BM-01` through `BM-12` (Phase 3D Construction Only)
 - Constructed pure synthetic cleanroom (`Option B2`) positive, negative, edge-case, and adversarial fixtures under `tests/fixtures/{clean,sprites,adversarial}/` with SHA-256 provenance manifest in `tests/fixtures/README.md` (zero third-party `Horizon`, `#freepik--*`, `Storyset`, `Icons8`, or `RealFaviconGenerator` assets).
 - Authored declarative benchmark definitions `tests/cases/BM-01.json` through `tests/cases/BM-12.json` and `tests/cases/README.md` preserving approved vs `NOT_YET_RATIFIED` thresholds.
-- Built stdlib-only offline benchmark runner and schema validator `tests/benchmark_harness.py` (`iconography.report.v1` envelope check, fixture integrity check, isolated temp execution dirs, dry-run planning). Integrated execution remains **`NOT_RUN` / `DEFERRED`** to Phase 3E.
+- Built stdlib-only offline benchmark runner and schema validator `tests/benchmark_harness.py` (`iconography.report.v1` envelope check, fixture integrity check, isolated temp execution dirs, dry-run planning).
 
 ---
 
 ## Pre-Release Foundation Milestones (Prior Phases)
 
 ### Phase 3A — Layer B Tooling & Unit Tests (Owner-Accepted Baseline)
-- Implemented Python `>= 3.10.3` stdlib-only scripts in `iconography/scripts/` (`README.md`, `svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and verified `186/186` unit tests in `tests/test_*.py`. *(Untouched in Phase 3B–3D.)*
+- Implemented Python `>= 3.10.3` stdlib-only scripts in `iconography/scripts/` (`README.md`, `svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and verified `59` unittest cases (`55` passed, `4` native Windows/macOS skips) in `tests/test_*.py`. *(Untouched in Phase 3B–3D; `svg_audit.py` & `tests/test_svg_audit.py` later received authorized `F-01`/`F-02` fixes.)*
 
 ### Phase 2 / 2.1 — Architecture, Open-Source Alignment & `OD-S0-01`–`03` / `OD-P2-01`–`04`
 - Established 3-layer separation (`Layer A` / `Layer B` / `Layer C`), depth-1 `operations/` split (`OD-S0-02`), 3-script Layer B consolidation (`OD-S0-03`), 5-tier non-silent lite-bundle ladder (`OD-P2-01`), cleanroom fixture default (`OD-P2-02`), GitHub dev vs auth-free user split (`OD-P2-03`), and MIT + `LICENSE.txt` (`OD-P2-04`).

@@ -67,7 +67,7 @@ ICONOGRAPHY V1 strictly excludes and refuses: photographic bitmap auto-tracing, 
   - Phase 3A Layer B unit tests: `python3 -B -m unittest discover -s tests -p "test_*.py"`
   - Phase 3D benchmark suite validation (`BM-01`–`BM-12` cleanroom fixtures & offline harness): `python3 -B tests/benchmark_harness.py --validate-suite`
 - **Reproducible Packaging Build:** `python3 -B tools/build_dist.py` (writes untracked release bundles and SHA-256 checksums to `dist/`).
-- **Important Status Note:** Integrated Phase 3E execution across `BM-01`–`BM-12` and live target platforms has **not yet run**; check [`PLATFORMS.md`](./PLATFORMS.md) and [`CHANGELOG.md`](./CHANGELOG.md) for current verification states.
+- **Important Status Note:** Linux/offline Phase 3E verification holds conditional pass (`F-01`/`F-02` remediated), while external cross-OS (Windows/macOS), `SpecCompliant` SVG renderer, live LLM, and live platform checks remain `BLOCKED` / `NOT_RUN`; check [`PLATFORMS.md`](./PLATFORMS.md), [`CHANGELOG.md`](./CHANGELOG.md), and [`docs/architecture/validation/PHASE_3E_SUBCASE_EXECUTION_MATRIX.md`](./docs/architecture/validation/PHASE_3E_SUBCASE_EXECUTION_MATRIX.md) for exact verification states.
 
 ---
 
