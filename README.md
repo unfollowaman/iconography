@@ -64,10 +64,10 @@ ICONOGRAPHY V1 strictly excludes and refuses: photographic bitmap auto-tracing, 
 - **Authoritative Spec (Frozen):** [`SPECIFICATION.md`](./SPECIFICATION.md)
 - **Architecture Docs:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) and [`docs/architecture/`](./docs/architecture/)
 - **Unit & Benchmark Suite:**
-  - Phase 3A Layer B unit tests: `python3 -B -m unittest discover -s tests -p "test_*.py"`
+  - Full Layer B & cross-layer test suite (`69` tests; `65` pass on Linux, `4` native Windows/macOS skips): `python3 -B -W error::SyntaxWarning -m unittest discover -s tests -p "test_*.py"`
   - Phase 3D benchmark suite validation (`BM-01`–`BM-12` cleanroom fixtures & offline harness): `python3 -B tests/benchmark_harness.py --validate-suite`
 - **Reproducible Packaging Build:** `python3 -B tools/build_dist.py` (writes untracked release bundles and SHA-256 checksums to `dist/`).
-- **Important Status Note:** Linux/offline Phase 3E verification holds conditional pass (`F-01`/`F-02` remediated), while external cross-OS (Windows/macOS), `SpecCompliant` SVG renderer, live LLM, and live platform checks remain `BLOCKED` / `NOT_RUN`; check [`PLATFORMS.md`](./PLATFORMS.md), [`CHANGELOG.md`](./CHANGELOG.md), and [`docs/architecture/validation/PHASE_3E_SUBCASE_EXECUTION_MATRIX.md`](./docs/architecture/validation/PHASE_3E_SUBCASE_EXECUTION_MATRIX.md) for exact verification states.
+- **Important Status Note:** Offline engineering, security checks, Layer A/B/C verification, and Release Candidate `v2.0.0` packaging (`ENGINEERING COMPLETE — EXTERNAL VALIDATION / OWNER ACTION PENDING`) are verified on Linux `x86_64`, while native Windows/macOS hosts, qualified SVG renderers, live LLM runs, and live platform uploads await external validation; see [`PLATFORMS.md`](./PLATFORMS.md), [`CHANGELOG.md`](./CHANGELOG.md), [`ICONOGRAPHY_COMPLETION_STATUS.md`](./docs/architecture/validation/ICONOGRAPHY_COMPLETION_STATUS.md), [`ICONOGRAPHY_RELEASE_MANIFEST.md`](./docs/architecture/validation/ICONOGRAPHY_RELEASE_MANIFEST.md), and [`ICONOGRAPHY_OWNER_HANDOFF.md`](./docs/architecture/validation/ICONOGRAPHY_OWNER_HANDOFF.md).
 
 ---
 
