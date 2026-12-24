@@ -498,10 +498,11 @@ def _has_windows_reserved_component(raw_path: str) -> Optional[str]:
             continue
         if ":" in part:
             return f"Alternate data stream or colon syntax forbidden in path segment '{part}'."
-        if part.endswith(" ") or part.endswith("."):
-            if part != "..":
-                return f"Trailing space or dot forbidden in path segment '{part}'."
-        stem = part.split(".", 1)[0].upper()
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in part):
+            return f"Control character forbidden in path segment '{part}'."
+        if part != ".." and (part.endswith(".") or part[-1] in (" ", "\t", "\r", "\n", "\v", "\f")):
+            return f"Trailing space, whitespace, or dot forbidden in path segment '{part}'."
+        stem = part.split(".", 1)[0].rstrip(" .").upper()
         if stem in WIN_RESERVED_NAMES:
             return f"Reserved device name '{part}' is forbidden."
         if part.lower() == ".git":
@@ -521,26 +522,27 @@ def is_within_root(candidate_real: str, root_real: str) -> bool:
 
 def validate_lexical_path(raw_path: str, *, allow_absolute: bool = True) -> None:
     """Reject traversal, protocol schemes, UNC paths, ADS, .git/, and reserved devices."""
-    if not raw_path or "\x00" in raw_path:
+    if not raw_path or not raw_path.strip() or "\x00" in raw_path:
         raise AuditAbort("PATH_VIOLATION", "Path is empty or contains NUL byte.", target=raw_path)
-    stripped = raw_path.strip()
-    if stripped.startswith("\\\\") or stripped.startswith("//"):
-        raise AuditAbort("PATH_VIOLATION", "UNC or protocol-relative paths are forbidden.", target=raw_path)
-    if re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", stripped):
-        raise AuditAbort("PATH_VIOLATION", "Protocol URI schemes are forbidden in file paths.", target=raw_path)
-    lower = stripped.lower()
-    for scheme in ("javascript:", "data:", "vbscript:", "file:", "ftp:", "http:", "https:"):
-        if lower.startswith(scheme):
-            raise AuditAbort("PATH_VIOLATION", f"URI scheme '{scheme}' is forbidden.", target=raw_path)
-    if not allow_absolute:
-        if os.path.isabs(stripped) or stripped.startswith("/") or stripped.startswith("\\"):
-            raise AuditAbort("PATH_VIOLATION", "Absolute paths are not permitted here.", target=raw_path)
-        if re.match(r"^[A-Za-z]:", stripped):
-            raise AuditAbort("PATH_VIOLATION", "Drive-prefixed paths are not permitted here.", target=raw_path)
-    norm_parts = stripped.replace("\\", "/").split("/")
+    trimmed_lead = raw_path.lstrip()
+    for probe in (raw_path, trimmed_lead):
+        if probe.startswith("\\\\") or probe.startswith("//"):
+            raise AuditAbort("PATH_VIOLATION", "UNC or protocol-relative paths are forbidden.", target=raw_path)
+        if re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", probe):
+            raise AuditAbort("PATH_VIOLATION", "Protocol URI schemes are forbidden in file paths.", target=raw_path)
+        lower = probe.lower()
+        for scheme in ("javascript:", "data:", "vbscript:", "file:", "ftp:", "http:", "https:"):
+            if lower.startswith(scheme):
+                raise AuditAbort("PATH_VIOLATION", f"URI scheme '{scheme}' is forbidden.", target=raw_path)
+        if not allow_absolute:
+            if os.path.isabs(probe) or probe.startswith("/") or probe.startswith("\\"):
+                raise AuditAbort("PATH_VIOLATION", "Absolute paths are not permitted here.", target=raw_path)
+            if re.match(r"^[A-Za-z]:", probe):
+                raise AuditAbort("PATH_VIOLATION", "Drive-prefixed paths are not permitted here.", target=raw_path)
+    norm_parts = raw_path.replace("\\", "/").split("/")
     if any(p == ".." for p in norm_parts):
         raise AuditAbort("PATH_VIOLATION", "Parent directory traversal ('..') is forbidden.", target=raw_path)
-    reserved_err = _has_windows_reserved_component(stripped)
+    reserved_err = _has_windows_reserved_component(raw_path)
     if reserved_err:
         raise AuditAbort("PATH_VIOLATION", reserved_err, target=raw_path)
 
@@ -631,7 +633,7 @@ def check_extension_allowed(
 ) -> str:
     """Validate filename extension strictly against allowed extension set (default {'.svg'})."""
     allowed = {e.lower() for e in (allowed_exts or {".svg"})}
-    base = os.path.basename(path_or_label.strip())
+    base = os.path.basename(path_or_label)
     lower_base = base.lower()
     _stem, ext = os.path.splitext(lower_base)
     if ext in allowed:
@@ -3144,12 +3146,54 @@ def _run_engineering_checks(
              f"Root <svg> missing canonical xmlns='{SVG_NS}' (found '{root.ns or 'none'}').")
 
     # ENG-02: viewBox presence, positive finite dimensions, root width/height % check
+    # Pure <symbol> sprite-sheet bundles may omit outer <svg> viewBox/sizing provided every
+    # <symbol> declares an explicit positive viewBox and valid ASCII NCName id, with no
+    # rendered root-level non-<symbol> elements.
     checks_executed.append("ENG-02")
     vb_raw = root.local_attrs.get("viewbox")
     vb = parse_viewbox(vb_raw)
     if vb_raw is None:
-        _add("Blocking", 2, "ENG-02", "MISSING_VIEWBOX", "<svg>",
-             root.line, root.column, "Root <svg> is missing a viewBox attribute.")
+        sprite_sheet_ok = False
+        sprite_reason = "Root <svg> is missing a viewBox attribute."
+        if root.ns == SVG_NS:
+            allowed_sheet_root_children = frozenset({"symbol", "defs", "title", "desc", "metadata"})
+            root_children = [parsed.nodes[cid] for cid in root.children]
+            disallowed_children = [cn for cn in root_children if cn.tag not in allowed_sheet_root_children]
+            sheet_symbols = [
+                n for n in parsed.nodes
+                if n.tag == "symbol" and n.ns == SVG_NS
+            ]
+            if disallowed_children:
+                sprite_reason = (
+                    f"Root <svg> is missing a viewBox attribute (found non-symbol child "
+                    f"<{disallowed_children[0].raw_tag}>)."
+                )
+            elif not sheet_symbols:
+                sprite_reason = "Root <svg> is missing a viewBox attribute."
+            else:
+                bad_symbol_msg: Optional[str] = None
+                for sym in sheet_symbols:
+                    if not sym.xml_id or not SVG_NCNAME_RE.match(sym.xml_id):
+                        bad_symbol_msg = (
+                            f"Root <svg> omits viewBox and <symbol> lacks valid ASCII NCName id "
+                            f"('{sym.xml_id or 'none'}')."
+                        )
+                        break
+                    sym_vb_raw = sym.local_attrs.get("viewbox")
+                    sym_vb = parse_viewbox(sym_vb_raw)
+                    if sym_vb_raw is None or sym_vb is None or sym_vb[2] <= 0 or sym_vb[3] <= 0:
+                        bad_symbol_msg = (
+                            f"Root <svg> omits viewBox and <symbol id='{sym.xml_id}'> lacks a valid "
+                            f"positive viewBox."
+                        )
+                        break
+                if bad_symbol_msg is None:
+                    sprite_sheet_ok = True
+                else:
+                    sprite_reason = bad_symbol_msg
+        if not sprite_sheet_ok:
+            _add("Blocking", 2, "ENG-02", "MISSING_VIEWBOX", "<svg>",
+                 root.line, root.column, sprite_reason)
     elif vb is None or vb[2] <= 0 or vb[3] <= 0:
         _add("Blocking", 2, "ENG-02", "INVALID_VIEWBOX", "<svg>",
              root.line, root.column, f"Invalid or non-positive viewBox '{vb_raw}'.")

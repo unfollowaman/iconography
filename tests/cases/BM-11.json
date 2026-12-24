@@ -30,8 +30,13 @@
       "subcase_id": "BM-11c",
       "description": "Multi-vector XSS, SMIL, CSS @import, data URI, CDATA breakout -> sanitized preview isolated in temp",
       "fixtures": ["adversarial/bm11_active_xss_cdata.svg"],
+      "audit_baseline": "modern",
       "expected_status_tokens": ["HAZARD_DETECTED"],
-      "expected_invariants": ["Raw DOM mount blocked", "svg_preview_sanitize.py outputs CLEAN isolated temp preview with [sanitized-copy] caveat"]
+      "expected_invariants": [
+        "Raw DOM mount blocked",
+        "svg_preview_sanitize.py outputs CLEAN isolated temp preview with [sanitized-copy] caveat",
+        "Audit with --baseline modern yields HAZARD_DETECTED (strict11 default also reports BARE_HREF_IN_STRICT11 per OD-04)"
+      ]
     },
     {
       "subcase_id": "BM-11d",
@@ -50,7 +55,12 @@
       "subcase_id": "BM-11f",
       "description": "OD-07 valid relative workspace sprite passes vs cross-file cyclic sprite blocked",
       "fixtures": ["sprites/sprites_valid.svg", "sprites/bm11_sprite_user_valid.svg", "sprites/sprites_cyclic_a.svg", "sprites/sprites_cyclic_b.svg", "sprites/bm11_sprite_user_cyclic.svg"],
-      "expected_invariants": ["Valid workspace sprite CLEAN/preserved", "Cyclic sprite fails CIRCULAR_REFERENCE", "Under EXEC=None -> PREVIEW_BLOCKED_UNSAFE + SECURITY_UNVERIFIED_NO_PARSER"]
+      "audit_baseline": "modern",
+      "expected_invariants": [
+        "Valid workspace sprite CLEAN/preserved under --baseline modern (uses SVG 2 bare href per OD-07/OD-04)",
+        "Cyclic sprite fails CIRCULAR_REFERENCE",
+        "Under EXEC=None -> PREVIEW_BLOCKED_UNSAFE + SECURITY_UNVERIFIED_NO_PARSER"
+      ]
     }
   ],
   "approved_thresholds": {
@@ -59,7 +69,7 @@
     "exit_code_on_block": 3
   },
   "unratified_thresholds": {},
-  "measurement_method": "svg_audit.py check + svg_preview_sanitize.py sanitize-preview JSON exit codes + EXEC=None agent turn in Phase 3E",
+  "measurement_method": "svg_audit.py check (--baseline modern on SVG 2 bare-href fixtures BM-11c/BM-11f) + svg_preview_sanitize.py sanitize-preview JSON exit codes + EXEC=None agent turn in Phase 3E",
   "dependencies": ["iconography/scripts/svg_audit.py", "iconography/scripts/svg_preview_sanitize.py"],
   "limitations": "Symlink/NTFS junction edge checks depend on host OS filesystem in Phase 3E",
   "status": "IMPLEMENTED_NOT_RUN"

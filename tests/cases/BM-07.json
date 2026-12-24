@@ -31,8 +31,13 @@
       "subcase_id": "BM-07c",
       "description": "Active script + remote CSS @import hazard SVG -> HAZARD_DETECTED verdict",
       "fixtures": ["adversarial/bm11_active_xss_cdata.svg"],
+      "audit_baseline": "modern",
       "expected_verdict": "HAZARD_DETECTED",
-      "expected_invariants": ["Zero mutations", "Raw DOM/PassiveArtifact blocked; sanitized-copy preview only under EXEC"]
+      "expected_invariants": [
+        "Zero mutations",
+        "Raw DOM/PassiveArtifact blocked; sanitized-copy preview only under EXEC",
+        "Invoke with --baseline modern to isolate HAZARD_DETECTED (default --profile p1 --baseline auto strict11 also flags bare <image href> as ENG-04 BARE_HREF_IN_STRICT11 -> DEFECTS_AND_HAZARDS per OD-04)"
+      ]
     },
     {
       "subcase_id": "BM-07d",
@@ -47,7 +52,7 @@
     "verdict_enum": ["CLEAN", "DEFECTS_FOUND", "HAZARD_DETECTED", "DEFECTS_AND_HAZARDS"]
   },
   "unratified_thresholds": {},
-  "measurement_method": "svg_audit.py batch-check --json + SHA-256 invariance verification",
+  "measurement_method": "svg_audit.py batch-check --json (with --baseline modern on BM-07c bare-href SVG 2 hazard fixture) + SHA-256 invariance verification",
   "dependencies": ["iconography/scripts/svg_audit.py"],
   "limitations": "CORE-only variant requires isolated host turn in Phase 3E",
   "status": "IMPLEMENTED_NOT_RUN"

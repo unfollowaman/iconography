@@ -576,6 +576,112 @@ class TestPathContainmentAndMockedWindows(unittest.TestCase):
             self.assertEqual(res["exit_code"], 0)
             self.assertEqual(res["asset_audit_verdict"], "CLEAN")
 
+    def test_f01_trailing_whitespace_reserved_stems_and_staging_fail_closed(self) -> None:
+        invalid_path_cases = [
+            "trailing_space.svg ",
+            "trailing_dot.svg.",
+            "sub/trailing_space.svg ",
+            "sub /valid.svg",
+            "mixed\\sep/sub\\icon.svg ",
+            "CON",
+            "CON.svg",
+            "CON .svg",
+            "CON..svg",
+            "CON.svg ",
+            "CON.svg.",
+            "sub/AUX .svg",
+            "LPT1.svg",
+            "trailing_tab.svg\t",
+            "trailing_nl.svg\n",
+        ]
+        for bad in invalid_path_cases:
+            with self.assertRaises(svg_audit.AuditAbort, msg=f"validate_lexical_path passed {bad!r}") as ctx:
+                svg_audit.validate_lexical_path(bad)
+            self.assertEqual(ctx.exception.error_code, "PATH_VIOLATION", msg=bad)
+
+        # check_extension_allowed must reject unstripped trailing ASCII/Unicode whitespace suffixes
+        for bad_ext in ("trailing_space.svg ", "icon.svg\xa0", "trailing_dot.svg."):
+            with self.assertRaises(svg_audit.AuditAbort, msg=f"check_extension_allowed passed {bad_ext!r}") as ctx:
+                svg_audit.check_extension_allowed(bad_ext)
+            self.assertEqual(ctx.exception.error_code, "TYPE_MISMATCH", msg=bad_ext)
+
+        # Staging CLI must fail closed on trailing spaces & reserved stems without writing any workspace files
+        with tempfile.TemporaryDirectory() as ws, tempfile.TemporaryDirectory() as st:
+            for idx, bad_target in enumerate(
+                ("trailing_space.svg ", "trailing_dot.svg.", "sub/trailing_space.svg ", "CON .svg", "icon.svg\xa0")
+            ):
+                manifest_path = os.path.join(st, f"plan_{idx}.json")
+                sub_stage = os.path.join(st, f"st_{idx}")
+                with open(manifest_path, "w", encoding="utf-8") as fh:
+                    json.dump({
+                        "items": [{
+                            "item_id": f"f01_{idx}",
+                            "target_rel_path": bad_target,
+                            "kind": "svg",
+                            "candidate_bytes": CLEAN_SVG.decode("utf-8"),
+                        }]
+                    }, fh)
+                proc = subprocess.run(
+                    [
+                        sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_stage.py"),
+                        "stage-validate", "--workspace-root", ws, "--staging-dir", sub_stage,
+                        "--manifest", manifest_path, "--edit-mode", "create", "--json",
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 3, msg=f"svg_stage unexpectedly accepted {bad_target!r}")
+                payload = json.loads(proc.stdout.decode("utf-8"))
+                self.assertEqual(payload["live_files_touched"], 0)
+                self.assertIn(payload["error_code"], ("PATH_VIOLATION", "TYPE_MISMATCH"))
+                self.assertEqual(os.listdir(ws), [], msg=f"Unexpected workspace artifact created for {bad_target!r}")
+
+            # Ordinary valid filenames (including nested valid path) remain accepted cleanly
+            for idx, good_rel in enumerate(("valid.svg", "sub/my icon.svg")):
+                good_plan = os.path.join(st, f"good_plan_{idx}.json")
+                good_stage = os.path.join(st, f"good_st_{idx}")
+                with open(good_plan, "w", encoding="utf-8") as fh:
+                    json.dump({
+                        "items": [{
+                            "item_id": f"ok_{idx}",
+                            "target_rel_path": good_rel,
+                            "kind": "svg",
+                            "candidate_bytes": CLEAN_SVG.decode("utf-8"),
+                        }]
+                    }, fh)
+                ok_proc = subprocess.run(
+                    [
+                        sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_stage.py"),
+                        "stage-validate", "--workspace-root", ws, "--staging-dir", good_stage,
+                        "--manifest", good_plan, "--edit-mode", "create", "--json",
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stdout.decode("utf-8"))
+                cm_proc = subprocess.run(
+                    [
+                        sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_stage.py"),
+                        "commit", "--workspace-root", ws, "--staging-dir", good_stage, "--json",
+                    ],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(cm_proc.returncode, 0, msg=cm_proc.stdout.decode("utf-8"))
+                self.assertTrue(os.path.isfile(os.path.join(ws, good_rel)))
+
+            # Consistent audit_svg_file and batch-check rejection on trailing space target
+            res_audit = svg_audit.audit_svg_file("trailing_space.svg ", workspace_root=ws)
+            self.assertEqual(res_audit["exit_code"], 3)
+            self.assertEqual(res_audit["error_code"], "PATH_VIOLATION")
+
+            res_batch = svg_audit.batch_check_items(
+                [{"item_id": "b1", "target_rel_path": "trailing_space.svg ", "candidate_bytes": CLEAN_SVG.decode("utf-8")}],
+                workspace_root=ws,
+            )
+            self.assertEqual(res_batch["exit_code"], 3)
+            self.assertEqual(res_batch["error_code"], "TYPE_MISMATCH")
+
 
 class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
     def test_eng_checks_wcag_and_finding_types(self) -> None:
@@ -754,6 +860,115 @@ class TestEngineeringDiffOutlineBatchAndCLI(unittest.TestCase):
         ind_b = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">\n  <g>\n    <rect width="4" height="4"/>\n  </g>\n</svg>'
         res_ind = svg_audit.diff_svgs(ind_a, ind_b)
         self.assertTrue(res_ind["ast_identical"])
+
+    def test_f02_baseline_selection_href_and_symbol_sprite_sheets(self) -> None:
+        # 1. auto baseline selection: p1 -> strict11, p2/p3 -> modern; explicit overrides hold
+        bare_use = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            b'<defs><rect id="r1" width="10" height="10"/></defs>'
+            b'<use href="#r1"/></svg>'
+        )
+        r_p1_auto = svg_audit.audit_svg_bytes(bare_use, profile="p1", baseline="auto")
+        self.assertEqual(r_p1_auto["resolved_baseline"], "strict11")
+        self.assertEqual(r_p1_auto["exit_code"], 2)
+        self.assertEqual(r_p1_auto["asset_audit_verdict"], "DEFECTS_FOUND")
+        self.assertTrue(any(f["code"] == "BARE_HREF_IN_STRICT11" for f in r_p1_auto["findings"]))
+
+        r_p1_mod = svg_audit.audit_svg_bytes(bare_use, profile="p1", baseline="modern")
+        self.assertEqual(r_p1_mod["resolved_baseline"], "modern")
+        self.assertEqual(r_p1_mod["exit_code"], 0)
+        self.assertEqual(r_p1_mod["asset_audit_verdict"], "CLEAN")
+
+        r_p2_auto = svg_audit.audit_svg_bytes(bare_use, profile="p2", baseline="auto")
+        self.assertEqual(r_p2_auto["resolved_baseline"], "modern")
+        self.assertEqual(r_p2_auto["exit_code"], 0)
+
+        # 2. Pure <symbol> sprite-sheet ENG-02 exemption vs invalid/missing-viewBox rejections
+        bm12_sheet = os.path.join(REPO_ROOT, "tests", "fixtures", "clean", "bm12_symbol_sheet.svg")
+        r_sheet = svg_audit.audit_svg_file(bm12_sheet, mode="audit")
+        self.assertEqual(r_sheet["exit_code"], 0, msg=r_sheet)
+        self.assertEqual(r_sheet["asset_audit_verdict"], "CLEAN")
+
+        # Pure <symbol> sprite sheet with <title> + <defs> also permitted when all symbols carry NCName id + positive viewBox
+        sheet_with_defs = (
+            b'<svg xmlns="http://www.w3.org/2000/svg"><title>Sheet</title>'
+            b'<defs><linearGradient id="g1"><stop offset="0" stop-color="#111111"/></linearGradient></defs>'
+            b'<symbol id="sym-a" viewBox="0 0 24 24"><rect width="20" height="20" fill="url(#g1)"/></symbol></svg>'
+        )
+        self.assertEqual(svg_audit.audit_svg_bytes(sheet_with_defs)["exit_code"], 0)
+
+        invalid_missing_vb_docs = [
+            b'<svg xmlns="http://www.w3.org/2000/svg"/>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><symbol id="s1"><rect width="4" height="4"/></symbol></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><symbol id="s1" viewBox="0 0 0 24"><rect width="4" height="4"/></symbol></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><symbol viewBox="0 0 24 24"><rect width="4" height="4"/></symbol></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><symbol id="1bad" viewBox="0 0 24 24"><rect width="4" height="4"/></symbol></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><symbol id="s1" viewBox="0 0 24 24"><rect width="4" height="4"/></symbol><rect width="4" height="4"/></svg>',
+        ]
+        for idx, bad_doc in enumerate(invalid_missing_vb_docs):
+            rb = svg_audit.audit_svg_bytes(bad_doc, file_label=f"bad_vb_{idx}.svg")
+            self.assertEqual(rb["exit_code"], 2, msg=f"bad_vb_{idx} passed unexpectedly: {rb}")
+            self.assertTrue(any(f["code"] == "MISSING_VIEWBOX" for f in rb["findings"]), msg=bad_doc)
+
+        # 3. Security hazards inside <symbol> sprite sheets & CDATA/active vectors must never bypass in modern mode
+        evil_sheet = (
+            b'<svg xmlns="http://www.w3.org/2000/svg">'
+            b'<symbol id="evil" viewBox="0 0 24 24">'
+            b'<style><![CDATA[</style><script>alert(1)</script>]]></style>'
+            b'<use href="https://example.invalid/evil.svg#x"/>'
+            b'<rect onclick="x()" width="10" height="10"/>'
+            b'</symbol></svg>'
+        )
+        for bl, expected_verdict in (("strict11", "DEFECTS_AND_HAZARDS"), ("modern", "HAZARD_DETECTED")):
+            re_evil = svg_audit.audit_svg_bytes(evil_sheet, baseline=bl)
+            self.assertEqual(re_evil["exit_code"], 2)
+            self.assertEqual(re_evil["asset_audit_verdict"], expected_verdict)
+            self.assertTrue(re_evil["preview_quarantine_required"])
+            self.assertGreaterEqual(len(re_evil["hazards"]), 2)
+
+        # 4. Fixture parity: bm11_sprite_user_valid, bm11_sprite_user_cyclic, bm11_active_xss_cdata
+        sprites_dir = os.path.join(REPO_ROOT, "tests", "fixtures", "sprites")
+        sp_valid_user = os.path.join(sprites_dir, "bm11_sprite_user_valid.svg")
+        sp_cyclic_user = os.path.join(sprites_dir, "bm11_sprite_user_cyclic.svg")
+        xss_cdata = os.path.join(REPO_ROOT, "tests", "fixtures", "adversarial", "bm11_active_xss_cdata.svg")
+
+        r_sp_auto = svg_audit.audit_svg_file(sp_valid_user, workspace_root=sprites_dir, baseline="auto")
+        self.assertEqual(r_sp_auto["exit_code"], 2)
+        self.assertEqual(r_sp_auto["asset_audit_verdict"], "DEFECTS_FOUND")
+
+        r_sp_mod = svg_audit.audit_svg_file(sp_valid_user, workspace_root=sprites_dir, baseline="modern")
+        self.assertEqual(r_sp_mod["exit_code"], 0)
+        self.assertEqual(r_sp_mod["asset_audit_verdict"], "CLEAN")
+        self.assertEqual(len(r_sp_mod["sprites_checked"]), 1)
+
+        r_sp_cyc = svg_audit.audit_svg_file(sp_cyclic_user, workspace_root=sprites_dir, baseline="modern")
+        self.assertEqual(r_sp_cyc["exit_code"], 3)
+        self.assertEqual(r_sp_cyc["error_code"], "CIRCULAR_REFERENCE")
+
+        r_xss_auto = svg_audit.audit_svg_file(xss_cdata, baseline="auto")
+        self.assertEqual(r_xss_auto["exit_code"], 2)
+        self.assertEqual(r_xss_auto["asset_audit_verdict"], "DEFECTS_AND_HAZARDS")
+
+        r_xss_mod = svg_audit.audit_svg_file(xss_cdata, baseline="modern")
+        self.assertEqual(r_xss_mod["exit_code"], 2)
+        self.assertEqual(r_xss_mod["asset_audit_verdict"], "HAZARD_DETECTED")
+
+        # 5. Sanitizer agreement on bm12_symbol_sheet.svg
+        san_proc = subprocess.run(
+            [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "sanitize-preview", bm12_sheet, "--json"],
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(san_proc.returncode, 0, msg=san_proc.stdout.decode("utf-8"))
+        san_json = json.loads(san_proc.stdout.decode("utf-8"))
+        self.assertEqual(san_json["re_audit_verdict"], "CLEAN")
+        if san_json.get("ephemeral_out_dir"):
+            subprocess.run(
+                [sys.executable, "-B", os.path.join(SCRIPTS_DIR, "svg_preview_sanitize.py"), "cleanup", san_json["ephemeral_out_dir"], "--json"],
+                capture_output=True,
+                check=False,
+            )
 
 
 if __name__ == "__main__":
