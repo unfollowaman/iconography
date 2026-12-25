@@ -21,6 +21,8 @@ This file is the **Layer C Single Source of Truth (`PLAT-01`–`PLAT-05`, `DIST-
 | **`Unverified`** | Official vendor docs omit the constraint or leave an ambiguity (explicitly listed as a Phase 3E test gate). |
 | **`Unsupported`** | Vendor explicitly does not support that installation form (use documented fallback). |
 
+**External Validation Campaign D6 Tokens (`2026-12-25`):** `TESTED_COMPATIBLE` (0 platforms), `TESTED_PARTIAL`, `TESTED_INCOMPATIBLE`, `DOCUMENTED_NOT_TESTED`, `BLOCKED_ACCESS`, `NOT_IN_SCOPE`, `REQUIRES_OWNER_DECISION`. See [campaign evidence](./docs/architecture/validation/external-validation/final-campaign-report.md).
+
 ---
 
 ## 2. Platform Compatibility Matrix (As of `2026-12-15`)
@@ -39,6 +41,22 @@ This file is the **Layer C Single Source of Truth (`PLAT-01`–`PLAT-05`, `DIST-
 | **Google Gemini Apps — Workspace / Legacy Gems** | Lite Bundle `dist/iconography-lite.md` | Gem **Instructions** + **Knowledge > Add files** (`1` single `.md` file) | `Documented` / `Reported (Third-Party)` / `Not Tested` | `FS=None`, `EXEC=None`, `RENDER=None` | `https://support.google.com/gemini/answer/15235603` — Prompt/Knowledge 10-file limit blocks 13 raw Layer A files; 1-file `dist/iconography-lite.md` fits cleanly (`<< 100 MB`). |
 | **Google Gemini Mobile App** | Synced Skill / Gem | Trigger synced Skill (`/` or `@`) or Gem created on web | `Documented` *(use)* / `Unverified` *(upload)* / `Not Tested` | `FS=None`, `EXEC=None`, `RENDER=None` | Create/upload skill or Gem via `gemini.google.com`, then invoke on mobile. |
 | **Headless Meta-Consumer (CI / Orchestrations)** | Folder / ZIP / Lite Bundle / Direct `svg_audit.py` | CI workspace mount, API `/v1/skills`, system prompt, or `python3 -B iconography/scripts/svg_audit.py` | `Not Tested` *(integrated CI)* | Ranges from `CORE`-only (`EXEC=None`) to full `EXEC` + `RENDER` | Uses `iconography_meta_invocation` preamble + fenced `iconography.report.v1` JSON + deterministic exit codes `0/2/3/4/5/64`. *(Layer B unit suite passed separately in Phase 3A.)* |
+
+### 2.1 External Validation Campaign Scope & D6 Status (`2026-12-25`)
+
+| Candidate Surface | D1 Scope Classification | D6 Status (`2026-12-25`) | Campaign Blocker |
+| :--- | :--- | :---: | :--- |
+| **Agent Skills Open Standard** | Targeted for validation | `DOCUMENTED_NOT_TESTED` | No live vendor host runner executed |
+| **Claude.ai (Web & Desktop)** | Targeted for validation | `BLOCKED_ACCESS` | No live Claude.ai account / browser session |
+| **Claude Platform API** | Targeted for validation | `BLOCKED_ACCESS` | No Anthropic API credentials / container mount |
+| **Claude Code (CLI / IDE)** | Targeted for validation | `BLOCKED_ACCESS` | `claude` CLI absent in container |
+| **OpenAI Codex (CLI / IDE / Desktop)** | Targeted for validation | `BLOCKED_ACCESS` | `codex` CLI absent in container |
+| **Google Antigravity (IDE, App, `agy`)** | Targeted for validation | `BLOCKED_ACCESS` | `agy` CLI / IDE host absent in container |
+| **Google Gemini Apps — Skills** | Targeted for validation | `BLOCKED_ACCESS` | No Gemini Skills web upload session available |
+| **Google Gemini Apps — Workspace / Legacy Gems** | Documented fallback (`1`-file Lite) | `DOCUMENTED_NOT_TESTED` / `BLOCKED_ACCESS` | No live Gem UI session available |
+| **ChatGPT Web & Mobile** | Documented fallback (`1`-file Lite; folder `NOT_IN_SCOPE`) | `DOCUMENTED_NOT_TESTED` / `BLOCKED_ACCESS` | Folder upload `Unsupported`; no live ChatGPT session |
+| **Claude Mobile App & Gemini Mobile App** | Requires owner decision (sync-only / undocumented mobile upload) | `REQUIRES_OWNER_DECISION` / `DOCUMENTED_NOT_TESTED` | Confirm priority & sync test scope |
+| **Headless Meta-Consumer CI** | Targeted for validation | `BLOCKED_ACCESS` *(CLI offline OK; live LLM E2E blocked)* | No live LLM orchestrator attached |
 
 ---
 

@@ -1,7 +1,7 @@
 # ICONOGRAPHY — Requirement Traceability Matrix (`77 / 77` Requirements + `OD-01..07`)
 
 **Authoritative Baseline:** [`SPECIFICATION.md`](../../../SPECIFICATION.md) v2.0 (`SHA-256: 2d619ac6c31f1ed892b547ff84a8a87de8c2b37041aa83cab770335791d4e359`, `77` requirements across `15` families, `OD-01`–`OD-07`)  
-**Scope Note:** Layer A instruction rules trace deterministically to file text and cross-layer contract tests; runtime LLM adherence under live model turns is explicitly segregated as `Blocked (Live LLM)` rather than inflated to live behavioral pass.
+**Scope Note:** Layer A instruction rules trace deterministically to file text and cross-layer contract tests; runtime LLM adherence under live model turns is explicitly segregated as `Blocked (Live LLM)` rather than inflated to live behavioral pass. Confirmed unchanged during the `2026-12-25` External Validation Campaign ([`external-validation/final-campaign-report.md`](./external-validation/final-campaign-report.md): `Workstreams A/B/D = BLOCKED`, `Workstream C = NOT_TESTED`).
 
 ---
 

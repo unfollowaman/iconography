@@ -1,0 +1,113 @@
+{
+  "schema": "iconography.external_validation_campaign.v1",
+  "campaign_timestamp": "2026-12-25T00:10:35-08:00",
+  "timezone": "America/Los_Angeles",
+  "overall_phase3_assessment": "Partially complete",
+  "exclusions_enforced": [
+    "no_git_init",
+    "no_commits_or_tags",
+    "no_github_release_or_upload",
+    "no_phase_4_work",
+    "no_fabricated_external_runs"
+  ],
+  "environment": {
+    "os": "Linux",
+    "release": "4.19.0-gvisor",
+    "arch": "x86_64",
+    "python": "3.11.2",
+    "uid": 0,
+    "unprivileged_user": "appuser (uid=1000, gid=1000)",
+    "locale": "en_US.UTF-8",
+    "git_dir_present": false
+  },
+  "baseline_hashes": {
+    "SPECIFICATION.md": {
+      "bytes": 158636,
+      "sha256": "2d619ac6c31f1ed892b547ff84a8a87de8c2b37041aa83cab770335791d4e359",
+      "unchanged": true
+    },
+    "iconography/scripts/README.md": {
+      "bytes": 19043,
+      "sha256": "ebe853f7c2f5f0aacd370c3c2e104325d8fde92c8dfa3131a88fbf82570f2d12",
+      "unchanged": true
+    },
+    "iconography/scripts/svg_audit.py": {
+      "bytes": 194140,
+      "sha256": "72405f1016a50c568e8bd13dfb5f8d332d656ea939df2804ad0f62e5313de78c",
+      "unchanged": true
+    },
+    "iconography/scripts/svg_preview_sanitize.py": {
+      "bytes": 35840,
+      "sha256": "a8be84a8e76ed2f3d2f54d83bfc9e3ddab661783809b527ff29abdd044123569",
+      "unchanged": true
+    },
+    "iconography/scripts/svg_stage.py": {
+      "bytes": 69424,
+      "sha256": "b26d38d6cba9a7da2b763cb0a666da7fcca78960169bc4f2424d3d87ca3478d6",
+      "unchanged": true
+    },
+    "dist/iconography.zip": {
+      "bytes": 130433,
+      "sha256": "cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4"
+    },
+    "dist/iconography-lite.md": {
+      "bytes": 109182,
+      "sha256": "0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275"
+    }
+  },
+  "preflight_checks": {
+    "unittest_command": "python3 -B -W error::SyntaxWarning -m unittest discover -s tests",
+    "unittest_total": 69,
+    "unittest_passed": 65,
+    "unittest_skipped": 4,
+    "unittest_failed": 0,
+    "build_dist_check_only": "STATICALLY_CHECKED",
+    "benchmark_harness_validate_suite": "STATICALLY_CHECKED",
+    "fixture_count": 34,
+    "case_count": 12,
+    "subcase_count": 45
+  },
+  "benchmark_accounting": {
+    "fully_executed_and_passed": 3,
+    "offline_checks_only_or_partial": 25,
+    "blocked_or_statically_checked": 17,
+    "total": 45,
+    "dry_run_plan_all_not_run": true,
+    "f03_satisfied": false,
+    "unratified_thresholds": [
+      "BM-01.latency_ms",
+      "BM-01.token_overhead",
+      "BM-02.pixel_ssim_cutoff",
+      "BM-06.optimize_level1_min_byte_reduction_pct"
+    ]
+  },
+  "workstreams": {
+    "A_live_model_validation": {
+      "status": "BLOCKED",
+      "reason": "No API keys (only GOOGLE_RUNTIME in env), no model SDKs (google.genai/anthropic/openai absent), no model CLIs (claude/codex/gemini/agy absent)."
+    },
+    "B_qualified_svg_renderer_validation": {
+      "status": "BLOCKED",
+      "disqualified_candidate": {
+        "tool": "ImageMagick 6.9.11-60 Q16 x86_64 (/usr/bin/convert)",
+        "probe_command": "convert -background none tests/fixtures/clean/bm05_canonical_shield.svg /tmp/im_probe.png",
+        "exit_code": 1,
+        "error": "delegate failed 'rsvg-convert' / no decode delegate for image format SVG"
+      },
+      "missing_qualified_renderers": ["resvg", "rsvg-convert", "inkscape", "chromium", "firefox", "cairosvg"],
+      "arabic_fonts_installed": ["Noto Sans Arabic", "Noto Naskh Arabic", "Noto Kufi Arabic", "Noto Nastaliq Urdu", "DejaVu Sans", "Unifont"]
+    },
+    "C_native_windows_and_macos": {
+      "status": "NOT_TESTED",
+      "windows_status": "NOT_TESTED",
+      "macos_status": "NOT_TESTED",
+      "skipped_tests_count": 4,
+      "reason": "Linux 4.19.0-gvisor x86_64 container only; native Windows and macOS hosts unavailable."
+    },
+    "D_platform_compatibility": {
+      "status": "BLOCKED",
+      "tested_platforms_count": 0,
+      "reason": "No live vendor platform accounts, CLIs, or host UIs accessible in container."
+    }
+  }
+}

@@ -50,3 +50,4 @@
 3. [`ICONOGRAPHY_FINAL_VERIFICATION_REPORT.md`](./ICONOGRAPHY_FINAL_VERIFICATION_REPORT.md) — Full test totals, commands, exit codes, `45`-subcase matrix, `9`-scenario §8.1 evaluation, security closure, and external blockers.
 4. [`ICONOGRAPHY_RELEASE_MANIFEST.md`](./ICONOGRAPHY_RELEASE_MANIFEST.md) — Release candidate `v2.0.0` artifact sizes, SHA-256 checksums, build provenance, install guide, and supported vs. untested platforms.
 5. [`ICONOGRAPHY_OWNER_HANDOFF.md`](./ICONOGRAPHY_OWNER_HANDOFF.md) — Scoped list of actions/decisions genuinely requiring Owner access or approval.
+6. [`external-validation/final-campaign-report.md`](./external-validation/final-campaign-report.md) — `2026-12-25` External Validation Campaign report (`Preflight=COMPLETED`, `Workstreams A/B/D=BLOCKED`, `Workstream C Windows/macOS=NOT_TESTED`, live `ImageMagick 6.9.11-60` `rc=1` disqualification, `0` fabricated claims).

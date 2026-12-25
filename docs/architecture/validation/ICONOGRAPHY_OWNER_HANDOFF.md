@@ -22,6 +22,10 @@
   - `tests/cases/BM-01.json`, `BM-02.json`, and `BM-06.json` keep secondary thresholds (`latency_ms`, `token_overhead`, `pixel_ssim_cutoff`, `optimize_level1_min_byte_reduction_pct`) as `NOT_YET_RATIFIED`.
 - **Decision Required:** Confirm keeping bare-`href` + `--baseline modern` on `BM-11f` (or request an added `strict11` `xlink:href` variant) and either supply numeric secondary cutoffs or retain `NOT_YET_RATIFIED` for `v2.0.0`.
 
+### 1.4 Confirm Platform Target Priorities (`D1` Scope & `2026-12-25` Campaign Evidence)
+- **Context:** [`PLATFORMS.md`](../../../PLATFORMS.md) §2.1 classifies candidate surfaces after the `2026-12-25` External Validation Campaign ([`external-validation/final-campaign-report.md`](./external-validation/final-campaign-report.md)): `Workstreams A/B/D` are `BLOCKED` and `Workstream C` (`Windows`/`macOS`) is `NOT_TESTED` in the offline Linux container. `Claude Mobile App` and `Google Gemini Mobile App` have undocumented/sync-only upload routes (`REQUIRES_OWNER_DECISION`).
+- **Decision Required:** Confirm whether mobile surfaces remain `NOT_IN_SCOPE` / sync-only for `v2.0.0`, and supply external credentials/hosts for the remaining targeted surfaces before claiming `TESTED_COMPATIBLE`.
+
 ---
 
 ## 2. Targeted External Environment Verification *(Blocked in Container)*
