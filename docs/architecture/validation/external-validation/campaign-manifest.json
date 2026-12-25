@@ -1,6 +1,6 @@
 {
   "schema": "iconography.external_validation_campaign.v1",
-  "campaign_timestamp": "2026-12-25T00:10:35-08:00",
+  "campaign_timestamp": "2026-12-25T00:35:00-08:00",
   "timezone": "America/Los_Angeles",
   "overall_phase3_assessment": "Partially complete",
   "exclusions_enforced": [
@@ -8,7 +8,8 @@
     "no_commits_or_tags",
     "no_github_release_or_upload",
     "no_phase_4_work",
-    "no_fabricated_external_runs"
+    "no_fabricated_external_runs",
+    "no_protected_phase3a_edits"
   ],
   "environment": {
     "os": "Linux",
@@ -56,14 +57,17 @@
     }
   },
   "preflight_checks": {
-    "unittest_command": "python3 -B -W error::SyntaxWarning -m unittest discover -s tests",
-    "unittest_total": 69,
+    "unittest_command": "python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v",
+    "unittest_protected_plus_integration_baseline": 69,
+    "unittest_native_os_supplemental": 8,
+    "unittest_total": 77,
     "unittest_passed": 65,
-    "unittest_skipped": 4,
+    "unittest_skipped": 12,
     "unittest_failed": 0,
     "build_dist_check_only": "STATICALLY_CHECKED",
     "benchmark_harness_validate_suite": "STATICALLY_CHECKED",
-    "fixture_count": 34,
+    "golden_fixture_count": 34,
+    "supplemental_external_validation_fixtures": 8,
     "case_count": 12,
     "subcase_count": 45
   },
@@ -71,6 +75,7 @@
     "fully_executed_and_passed": 3,
     "offline_checks_only_or_partial": 25,
     "blocked_or_statically_checked": 17,
+    "unclosed_subcases": 42,
     "total": 45,
     "dry_run_plan_all_not_run": true,
     "f03_satisfied": false,
@@ -84,10 +89,14 @@
   "workstreams": {
     "A_live_model_validation": {
       "status": "BLOCKED",
+      "package_prepared": true,
+      "package_path": "docs/architecture/validation/external-validation/live-model-validation/MODEL_TEST_CATALOGUE.md",
       "reason": "No API keys (only GOOGLE_RUNTIME in env), no model SDKs (google.genai/anthropic/openai absent), no model CLIs (claude/codex/gemini/agy absent)."
     },
     "B_qualified_svg_renderer_validation": {
       "status": "BLOCKED",
+      "package_prepared": true,
+      "package_path": "docs/architecture/validation/external-validation/renderer-validation/RENDERER_TEST_PROTOCOL.md",
       "disqualified_candidate": {
         "tool": "ImageMagick 6.9.11-60 Q16 x86_64 (/usr/bin/convert)",
         "probe_command": "convert -background none tests/fixtures/clean/bm05_canonical_shield.svg /tmp/im_probe.png",
@@ -99,15 +108,58 @@
     },
     "C_native_windows_and_macos": {
       "status": "NOT_TESTED",
+      "package_prepared": true,
+      "package_path": "docs/architecture/validation/external-validation/native-os-validation/README.md",
       "windows_status": "NOT_TESTED",
       "macos_status": "NOT_TESTED",
-      "skipped_tests_count": 4,
+      "skipped_tests_baseline": 4,
+      "skipped_tests_supplemental": 8,
+      "skipped_tests_total": 12,
       "reason": "Linux 4.19.0-gvisor x86_64 container only; native Windows and macOS hosts unavailable."
     },
     "D_platform_compatibility": {
       "status": "BLOCKED",
+      "package_prepared": true,
+      "package_path": "docs/architecture/validation/external-validation/platform-compatibility/PLATFORM_COMPATIBILITY_MATRIX.md",
       "tested_platforms_count": 0,
       "reason": "No live vendor platform accounts, CLIs, or host UIs accessible in container."
     }
-  }
+  },
+  "external_tasks": [
+    {
+      "task_id": "EXT-01",
+      "name": "Live Model Behavioral Validation (BM-01..10, BM-12, SE-40..44, AUTO-03, 4+4)",
+      "blocks_phase3_completion": true,
+      "blocks_limited_release": false,
+      "blocks_broad_compatibility": true
+    },
+    {
+      "task_id": "EXT-02",
+      "name": "Qualified SVG Renderer Qualification & 5 Focused Protocols",
+      "blocks_phase3_completion": true,
+      "blocks_limited_release": false,
+      "blocks_broad_compatibility": true
+    },
+    {
+      "task_id": "EXT-03",
+      "name": "Native Windows (nt) Unit Suite, Security & Bundle Parity",
+      "blocks_phase3_completion": true,
+      "blocks_limited_release": false,
+      "blocks_broad_compatibility": true
+    },
+    {
+      "task_id": "EXT-04",
+      "name": "Native macOS (darwin) Unit Suite, APFS & Bundle Parity",
+      "blocks_phase3_completion": true,
+      "blocks_limited_release": false,
+      "blocks_broad_compatibility": true
+    },
+    {
+      "task_id": "EXT-05",
+      "name": "Live Platform Installations & Smoke Tests + F-03 / Gate 6 Sign-Off",
+      "blocks_phase3_completion": true,
+      "blocks_limited_release": true,
+      "blocks_broad_compatibility": true
+    }
+  ]
 }

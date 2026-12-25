@@ -1,0 +1,23 @@
+{
+  "schema": "iconography.external_env_record.v1",
+  "campaign_run_id": "<YYYYMMDD-HHMM-SURFACE-MODEL>",
+  "timestamp_iso": "<YYYY-MM-DDTHH:MM:SSZ>",
+  "operator": "<name-or-handle>",
+  "host_platform": "<Claude.ai Web | Claude Code | OpenAI Codex | ChatGPT Web | Antigravity | Gemini Skills | Gemini Gems | Claude API>",
+  "bundle_installed": {
+    "form": "<iconography/ folder | dist/iconography.zip | dist/iconography-lite.md | tier-1..4>",
+    "artifact_sha256": "<sha256-of-installed-zip-or-lite-or-folder-manifest>"
+  },
+  "model_identifier": "<exact model name/version shown in UI/CLI>",
+  "client_os": "<Windows 11 | macOS | Linux>",
+  "declared_capability_profile": {
+    "CORE": "AlwaysPresent",
+    "FS": "<None | ReadOnly | ReadWrite>",
+    "EXEC": "<None | Isolated | WorkspaceWritable>",
+    "RENDER": "<None | Limited | SpecCompliant>",
+    "VISION": "<None | ClosedLoop>",
+    "PREVIEW": "<None | PassiveArtifact | InteractiveDOM>"
+  },
+  "installed_renderers": [],
+  "notes": ""
+}

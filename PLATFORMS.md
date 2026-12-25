@@ -4,8 +4,8 @@ This file is the **Layer C Single Source of Truth (`PLAT-01`–`PLAT-05`, `DIST-
 
 > [!IMPORTANT]
 > **Strict Honesty & Live Verification Policy (`PLAT-01`, `PLAT-02`):**
-> - Official vendor limits and directory paths below were verified directly against vendor documentation accessed on **`2026-12-15`**.
-> - **All platforms below currently hold status `Not Tested` live** until the separate integrated testing campaign (Phase 3E) installs `iconography/` / `dist/` packages on each platform and executes real benchmark cases. **Zero platforms claim `Tested`, `Supported`, or `Verified` runtime compatibility yet.**
+> - Official vendor limits and directory paths below reflect baseline `2026-12-15` doc checks **plus live `2026-12-25` official documentation re-verification** ([`PLATFORM_COMPATIBILITY_MATRIX.md`](./docs/architecture/validation/external-validation/platform-compatibility/PLATFORM_COMPATIBILITY_MATRIX.md)).
+> - **All platforms below currently hold status `Not Tested` live** until external validation installs `iconography/` / `dist/` packages on each platform and executes real benchmark cases. **Zero platforms claim `Tested`, `Supported`, or `Verified` runtime compatibility yet.**
 > - End-user installation and execution are **100% offline, GitHub-auth-free, `git`-CLI-free, and Node/npm-free (`DIST-02`)**.
 
 ---
@@ -15,17 +15,17 @@ This file is the **Layer C Single Source of Truth (`PLAT-01`–`PLAT-05`, `DIST-
 | Status Token | Meaning |
 | :--- | :--- |
 | **`Tested`** | Package installed on target platform and benchmark task executed end-to-end with recorded pass/fail evidence. *(0 platforms hold this status before Phase 3E.)* |
-| **`Documented`** | Install path, archive rules, or platform caps observed in official vendor docs (`2026-12-15`); live execution remains `Not Tested`. |
+| **`Documented`** | Install path, archive rules, or platform caps observed in official vendor docs (`2026-12-15` / `2026-12-25` re-check); live execution remains `Not Tested`. |
 | **`Reported (Third-Party)`** | Observed only in non-vendor ecosystem guides or extrapolated across docs; requires live confirmation. |
 | **`Not Tested`** | Target platform has not yet been exercised end-to-end with `iconography/` or `dist/`. |
 | **`Unverified`** | Official vendor docs omit the constraint or leave an ambiguity (explicitly listed as a Phase 3E test gate). |
 | **`Unsupported`** | Vendor explicitly does not support that installation form (use documented fallback). |
 
-**External Validation Campaign D6 Tokens (`2026-12-25`):** `TESTED_COMPATIBLE` (0 platforms), `TESTED_PARTIAL`, `TESTED_INCOMPATIBLE`, `DOCUMENTED_NOT_TESTED`, `BLOCKED_ACCESS`, `NOT_IN_SCOPE`, `REQUIRES_OWNER_DECISION`. See [campaign evidence](./docs/architecture/validation/external-validation/final-campaign-report.md).
+**External Validation Campaign D6 Tokens (`2026-12-25`):** `TESTED_COMPATIBLE` (`0` platforms), `TESTED_PARTIAL`, `TESTED_INCOMPATIBLE`, `DOCUMENTED_NOT_TESTED`, `BLOCKED_ACCESS`, `NOT_IN_SCOPE`, `REQUIRES_OWNER_DECISION`. See [Workstream 5 Platform Compatibility Package](./docs/architecture/validation/external-validation/platform-compatibility/README.md).
 
 ---
 
-## 2. Platform Compatibility Matrix (As of `2026-12-15`)
+## 2. Platform Compatibility Matrix (`2026-12-15` + `2026-12-25` Re-Check)
 
 | Platform / Surface | Distribution Form | Install Path / Entry Point | Status (`PLAT-01/02`) | Typical Capability Context *(Informational Only — `PLAT-04`)* | Verified Source URL(s) & Open Phase 3E Test Gates |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -42,21 +42,22 @@ This file is the **Layer C Single Source of Truth (`PLAT-01`–`PLAT-05`, `DIST-
 | **Google Gemini Mobile App** | Synced Skill / Gem | Trigger synced Skill (`/` or `@`) or Gem created on web | `Documented` *(use)* / `Unverified` *(upload)* / `Not Tested` | `FS=None`, `EXEC=None`, `RENDER=None` | Create/upload skill or Gem via `gemini.google.com`, then invoke on mobile. |
 | **Headless Meta-Consumer (CI / Orchestrations)** | Folder / ZIP / Lite Bundle / Direct `svg_audit.py` | CI workspace mount, API `/v1/skills`, system prompt, or `python3 -B iconography/scripts/svg_audit.py` | `Not Tested` *(integrated CI)* | Ranges from `CORE`-only (`EXEC=None`) to full `EXEC` + `RENDER` | Uses `iconography_meta_invocation` preamble + fenced `iconography.report.v1` JSON + deterministic exit codes `0/2/3/4/5/64`. *(Layer B unit suite passed separately in Phase 3A.)* |
 
-### 2.1 External Validation Campaign Scope & D6 Status (`2026-12-25`)
+### 2.1 Platform Scope Classification & External D6 Status (`2026-12-25`)
 
-| Candidate Surface | D1 Scope Classification | D6 Status (`2026-12-25`) | Campaign Blocker |
-| :--- | :--- | :---: | :--- |
-| **Agent Skills Open Standard** | Targeted for validation | `DOCUMENTED_NOT_TESTED` | No live vendor host runner executed |
-| **Claude.ai (Web & Desktop)** | Targeted for validation | `BLOCKED_ACCESS` | No live Claude.ai account / browser session |
-| **Claude Platform API** | Targeted for validation | `BLOCKED_ACCESS` | No Anthropic API credentials / container mount |
-| **Claude Code (CLI / IDE)** | Targeted for validation | `BLOCKED_ACCESS` | `claude` CLI absent in container |
-| **OpenAI Codex (CLI / IDE / Desktop)** | Targeted for validation | `BLOCKED_ACCESS` | `codex` CLI absent in container |
-| **Google Antigravity (IDE, App, `agy`)** | Targeted for validation | `BLOCKED_ACCESS` | `agy` CLI / IDE host absent in container |
-| **Google Gemini Apps — Skills** | Targeted for validation | `BLOCKED_ACCESS` | No Gemini Skills web upload session available |
-| **Google Gemini Apps — Workspace / Legacy Gems** | Documented fallback (`1`-file Lite) | `DOCUMENTED_NOT_TESTED` / `BLOCKED_ACCESS` | No live Gem UI session available |
-| **ChatGPT Web & Mobile** | Documented fallback (`1`-file Lite; folder `NOT_IN_SCOPE`) | `DOCUMENTED_NOT_TESTED` / `BLOCKED_ACCESS` | Folder upload `Unsupported`; no live ChatGPT session |
-| **Claude Mobile App & Gemini Mobile App** | Requires owner decision (sync-only / undocumented mobile upload) | `REQUIRES_OWNER_DECISION` / `DOCUMENTED_NOT_TESTED` | Confirm priority & sync test scope |
-| **Headless Meta-Consumer CI** | Targeted for validation | `BLOCKED_ACCESS` *(CLI offline OK; live LLM E2E blocked)* | No live LLM orchestrator attached |
+**Product Platforms** vs **Validation Infrastructure** are explicitly separated below:
+
+| Candidate Surface | Category | Target Classification | D6 Status (`2026-12-25`) | Standalone Guide |
+| :--- | :--- | :--- | :---: | :--- |
+| **Claude Code (CLI / IDE)** | Product Platform | **Required target** | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/claude-code-cli-ide.md) |
+| **OpenAI Codex (CLI / IDE / Desktop)** | Product Platform | **Required target** | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/openai-codex.md) |
+| **Claude.ai (Web & Desktop)** | Product Platform | **Required target** | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/claude-ai-web-desktop.md) |
+| **Google Antigravity (IDE, App, `agy`)** | Product Platform | **Required target** | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/google-antigravity.md) |
+| **Claude Platform API** | Product Platform | **Optional target** | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/claude-platform-api.md) |
+| **Google Gemini Apps — Skills & Gems** | Product Platform | **Optional target** *(Skills provisional; Gems `1`-file Lite)* | `BLOCKED_ACCESS` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/google-gemini-apps-skills-gems.md) |
+| **ChatGPT Web & Mobile** | Product Platform | **Documented but untested** *(folder `NOT_IN_SCOPE`; `1`-file Lite fallback only)* | `DOCUMENTED_NOT_TESTED` | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/chatgpt-web-mobile.md) |
+| **Agent Skills Open Standard** | Format Standard | **Documented but untested** *(cross-host conformance spec)* | `DOCUMENTED_NOT_TESTED` | [`PLATFORMS.md`](#31-form-1-skill-folder-iconography-18-files-at-depth-1) |
+| **Claude Mobile App & Gemini Mobile App** | Product Platform | **Requires owner decision** *(sync-only / undocumented mobile upload)* | `REQUIRES_OWNER_DECISION` | *(Defer unless Owner prioritizes mobile)* |
+| **Headless Meta-Consumer CI** | **Validation Infrastructure** | **Required validation infrastructure** *(not a consumer UI)* | `BLOCKED_ACCESS` *(CLI offline OK; live LLM E2E blocked)* | [Guide](./docs/architecture/validation/external-validation/platform-compatibility/guides/headless-meta-consumer-ci.md) |
 
 ---
 

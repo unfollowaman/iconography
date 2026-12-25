@@ -1,0 +1,13 @@
+{
+  "name": "iconography-workspace-preview",
+  "version": "2.0.0-rc",
+  "private": true,
+  "type": "module",
+  "description": "Local AI Studio preview server shim for the ICONOGRAPHY skill workspace.",
+  "scripts": {
+    "dev": "node tools/preview_server.mjs",
+    "start": "node tools/preview_server.mjs",
+    "lint": "node --check tools/preview_server.mjs && python3 -B -W error::SyntaxWarning -m unittest discover -s tests",
+    "build": "python3 -B tools/build_dist.py --check-only"
+  }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Synthetic 3-Sigma Gaussian Blur Filter Margin Fixture</title>
+  <defs>
+    <filter id="safe-blur" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="6" y="8" width="116" height="114" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="5" result="blur"/>
+      <feOffset in="blur" dx="6" dy="4" result="shifted"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.35" result="tint"/>
+      <feComposite in="tint" in2="shifted" operator="in" result="shadow"/>
+      <feMerge>
+        <feMergeNode in="shadow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect x="28" y="28" width="64" height="60" rx="8" fill="#E0F2FE" stroke="#0284C7" stroke-width="2" filter="url(#safe-blur)"/>
+</svg>

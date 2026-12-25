@@ -1,6 +1,6 @@
 # ICONOGRAPHY — Phase 3E Subcase-Level Execution Matrix (`BM-01`–`BM-12`)
 
-**Governing Baselines:** [`PHASE_3E_INTEGRATED_VERIFICATION_REPORT.md`](./PHASE_3E_INTEGRATED_VERIFICATION_REPORT.md) · [`PHASE_3E_F01_F02_REMEDIATION_REPORT.md`](./PHASE_3E_F01_F02_REMEDIATION_REPORT.md)  
+**Governing Baselines:** [`PHASE_3E_INTEGRATED_VERIFICATION_REPORT.md`](./PHASE_3E_INTEGRATED_VERIFICATION_REPORT.md) · [`PHASE_3E_F01_F02_REMEDIATION_REPORT.md`](./PHASE_3E_F01_F02_REMEDIATION_REPORT.md) · [`external-validation/benchmark-reconciliation.md`](./external-validation/benchmark-reconciliation.md) · [`external-validation/f03-closure-analysis.md`](./external-validation/f03-closure-analysis.md)  
 **Status Vocabulary Rule:** Uses canonical tokens (`PASSED`, `STATICALLY_CHECKED`, `IMPLEMENTED`, `BLOCKED`, `NOT_RUN`, `CONDITIONAL_PASS`). Partial/offline Layer B checks are recorded separately from full end-to-end subcase verdicts; no benchmark case is claimed wholly `PASSED` where live LLM, external SVG renderer, or native OS execution remains `BLOCKED`.
 
 ---
@@ -9,7 +9,7 @@
 
 - **Fixtures Validated:** `34 / 34` (`tests/fixtures/manifest.json` SHA-256 + cleanroom `Option B2` provenance `STATICALLY_CHECKED`, `0` drift before/after).
 - **Benchmark Cases:** `12` cases / `45` subcases (`tests/benchmark_harness.py --validate-suite --dry-run-plan` -> `STATICALLY_CHECKED`, `report_schema_self_test=OK`, `integrated_campaign_started=false`; `--dry-run-plan` reports all `45` subcases as `"not-run"` because no integrated `F-03` campaign has executed).
-- **Offline Subcase Automated Assertions (`tests/test_interconnectivity_and_packaging.py`):** Exercises deterministic Layer B (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and schema validations across `28` subcases (`3` fully executed deterministic security/ingestion subcases `BM-11a, BM-11b, BM-11e` + `25` partial offline/Layer B/schema checks across `BM-03`–`BM-12`) in isolated temporary directories.
+- **Offline Subcase Automated Assertions (`tests/test_interconnectivity_and_packaging.py`):** Exercises deterministic Layer B (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and schema validations across `28` subcases (`3` fully executed deterministic security/ingestion subcases `BM-11a, BM-11b, BM-11e` + `25` partial offline/Layer B/schema checks across `BM-03`–`BM-12`) in isolated temporary directories; `42` subcases remain unclosed end-to-end ([`benchmark-reconciliation.md`](./external-validation/benchmark-reconciliation.md)).
 
 ---
 
@@ -18,7 +18,7 @@
 | Subcase | Fixtures Mapped | Deterministic Offline Check (`Linux x86_64`) | Offline Status | Full End-to-End Status | Blocking Dependency for Full Pass |
 | :--- | :--- | :--- | :---: | :---: | :--- |
 | **`BM-01a`** | *(none)* | `CORE`-only `report.v1` envelope & Tier 0 `iconography-lite.md` bundle verified | `STATICALLY_CHECKED` | `BLOCKED` | Live `CORE`-only LLM turn (`EXEC=None`, `FS=None`) |
-| **`BM-01b`** | *(none)* | `report.v1` schema & Tier 4 refusal rules verified statically | `STATICALLY_CHECKED` | `BLOCKED` | Live `CORE`-only LLM refusal turn |
+| **`BM-01b`** | *(none)* | Profile 1 `strict11` rules & inline `currentColor` explicit contract verified statically (`BM-01.json`) | `STATICALLY_CHECKED` | `BLOCKED` | Live `CORE`-only LLM inline `currentColor` turn |
 | **`BM-02a`** | `clean/bm02_clean_badge_ref.png` | Raster fixture hash & cleanroom PNG provenance verified | `STATICALLY_CHECKED` | `BLOCKED` | `SpecCompliant` SVG rasterizer + `VISION=ClosedLoop` |
 | **`BM-02b`** | `clean/bm02_rough_sketch_ref.png` | Sketch fixture hash verified intact | `STATICALLY_CHECKED` | `BLOCKED` | `SpecCompliant` SVG rasterizer + `VISION=ClosedLoop` |
 | **`BM-02c`** | `clean/bm02_coarse_multi_crop_ref.png` | Coarse multi-crop fixture hash verified intact | `STATICALLY_CHECKED` | `BLOCKED` | Live `INP-03` Tier 3 gate LLM evaluation |

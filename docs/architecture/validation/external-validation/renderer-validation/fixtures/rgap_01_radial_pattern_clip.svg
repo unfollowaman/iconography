@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="-12 -12 72 72" preserveAspectRatio="xMidYMid meet">
+  <title>Synthetic Radial Pattern ClipPath and Offset ViewBox Fixture</title>
+  <defs>
+    <radialGradient id="orb-grad" cx="0.35" cy="0.35" r="0.65">
+      <stop offset="0" stop-color="#93C5FD"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </radialGradient>
+    <pattern id="grid-pat" width="8" height="8" patternUnits="userSpaceOnUse">
+      <path d="M 8 0 L 0 0 0 8" fill="none" stroke="#CBD5E1" stroke-width="1"/>
+    </pattern>
+    <clipPath id="shield-clip" clipPathUnits="userSpaceOnUse">
+      <rect x="-4" y="-4" width="56" height="56" rx="12"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#shield-clip)">
+    <rect x="-12" y="-12" width="72" height="72" fill="url(#grid-pat)"/>
+    <circle cx="24" cy="24" r="20" fill="url(#orb-grad)" stroke="#0F172A" stroke-width="2"/>
+  </g>
+</svg>

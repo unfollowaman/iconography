@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48" viewBox="0 0 96 48">
+  <title>Synthetic Local Symbol and Use Href Harness Fixture</title>
+  <defs>
+    <symbol id="badge-mark" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="#1E293B" stroke-width="2"/>
+      <path d="M8 12L11 15L16 9" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+  <use href="#badge-mark" x="8" y="8" width="32" height="32"/>
+  <use href="#badge-mark" x="56" y="8" width="32" height="32"/>
+</svg>

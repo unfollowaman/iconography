@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="140" viewBox="0 0 320 140" role="graphics-document" aria-labelledby="rtl-title">
+  <title id="rtl-title">Bilingual LTR and RTL Arabic Shaping Fixture</title>
+  <rect x="12" y="16" width="296" height="44" rx="6" fill="#F8FAFC" stroke="#334155" stroke-width="2"/>
+  <text x="24" y="38" dy="0.35em" font-family="Noto Sans, DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="600" fill="#0F172A">Status: Verified Vector</text>
+  <rect x="12" y="76" width="296" height="48" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+  <text x="296" y="100" dy="0.35em" text-anchor="end" font-family="Noto Sans Arabic, DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="600" fill="#1E3A8A" xml:lang="ar" direction="rtl"><tspan>بوابة الشبكة الآمنة</tspan></text>
+</svg>

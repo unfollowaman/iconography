@@ -1,21 +1,32 @@
-# ICONOGRAPHY — Phase 3 External Validation Campaign Evidence
+# ICONOGRAPHY — Phase 3 External Validation Campaign & Preparation Hub
 
-**Campaign Date:** `2026-12-25T00:10:35-08:00` (`America/Los_Angeles`)  
-**Campaign Scope:** Live Model Behavioural Validation (`Workstream A`), Qualified SVG Renderer Validation (`Workstream B`), Native Windows/macOS Validation (`Workstream C`), and Live Platform Compatibility (`Workstream D`).  
-**Exclusions:** Zero Git initialization/commits/tags, zero GitHub Release creation or artifact publication, zero Phase 4 work, zero modifications to frozen `SPECIFICATION.md` or protected Phase 3A code/tests.
+**Campaign Timestamp:** `2026-12-25` (`America/Los_Angeles`)  
+**Frozen Spec (`SPECIFICATION.md` v2.0):** `2d619ac6c31f1ed892b547ff84a8a87de8c2b37041aa83cab770335791d4e359` (`158,636` B — unchanged)  
+**Exclusions Enforced:** Zero `.git` initialization, zero commits/tags/GitHub Releases, zero Phase 4 work, zero fabricated external runs, zero edits to frozen `SPECIFICATION.md`, protected Phase 3A code/tests/README, Layer A docs, `tools/build_dist.py`, or the `34/34` `tests/fixtures/` golden corpus.
 
-## Canonical Status Summary
+---
 
-| Workstream | Status | Outcome Summary | Controlling Evidence |
-| :--- | :---: | :--- | :--- |
-| **Preflight & Local Regression** | `COMPLETED` | Frozen spec (`2d619ac6...`), protected files, `69` tests (`65` passed, `4` OS-skipped, `0` failed), `dist/` parity, standalone ZIP CLI, `appuser` `0o555` `EACCES` rollback (`rc=5`), and `F-01` probe (`rc=3`) re-verified live. | [`environment-inventory.md`](./environment-inventory.md) |
-| **Workstream A — Live Model Validation** | `BLOCKED` | Zero LLM API keys, CLI runners (`claude`, `codex`, `gemini`, `agy`), or model SDKs installed; no live model turns executed or simulated. | [`final-campaign-report.md`](./final-campaign-report.md) |
-| **Workstream B — Qualified SVG Renderer Validation** | `BLOCKED` | `resvg`, `rsvg-convert`, `inkscape`, `chromium`, `firefox`, `cairosvg` absent. Installed `/usr/bin/convert` (`ImageMagick 6.9.11-60 Q16`) failed live SVG decode (`rc=1`, missing `rsvg-convert` delegate) and is disqualified. Arabic fonts (`Noto Sans Arabic`, etc.) inventoried for future runs. | [`environment-inventory.md`](./environment-inventory.md) |
-| **Workstream C — Native Windows & macOS** | `NOT_TESTED` | Container runs `Linux 4.19.0-gvisor x86_64` (`Python 3.11.2`); zero native `nt` or `darwin` hosts available (`4` OS-gated tests remain skipped). | [`final-campaign-report.md`](./final-campaign-report.md) |
-| **Workstream D — Live Platform Compatibility** | `BLOCKED` | Intended platform scope classified in `PLATFORMS.md`; zero live vendor accounts, CLIs, or host UIs accessible (`0` platforms `Tested`). | [`../../../../PLATFORMS.md`](../../../../PLATFORMS.md) |
+## 1. Workstream Outcomes (`2026-12-25`)
 
-## Files in This Folder
+| Workstream | Local Readiness | External Execution Status | Authoritative Directory / Package |
+| :--- | :---: | :---: | :--- |
+| **Preflight & Local Regression** | **`COMPLETED`** | N/A *(local verified)* | [`environment-inventory.md`](./environment-inventory.md) |
+| **Workstream 1 — Benchmark & `F-03` Reconciliation** | **`COMPLETED`** | **`BLOCKED`** *(`42` unclosed)* | [`benchmark-reconciliation.md`](./benchmark-reconciliation.md) · [`f03-closure-analysis.md`](./f03-closure-analysis.md) |
+| **Workstream 2 — Live Model Validation Package** | **`COMPLETED`** | **`BLOCKED`** | [`live-model-validation/README.md`](./live-model-validation/README.md) · [`MODEL_TEST_CATALOGUE.md`](./live-model-validation/MODEL_TEST_CATALOGUE.md) |
+| **Workstream 3 — Qualified SVG Renderer Package** | **`COMPLETED`** | **`BLOCKED`** *(`convert rc=1`)* | [`renderer-validation/README.md`](./renderer-validation/README.md) · [`FIXTURE_COVERAGE_MATRIX.md`](./renderer-validation/FIXTURE_COVERAGE_MATRIX.md) |
+| **Workstream 4 — Native Windows & macOS Package** | **`COMPLETED`** | **`NOT_TESTED`** | [`native-os-validation/README.md`](./native-os-validation/README.md) · [`windows-native-guide.md`](./native-os-validation/windows-native-guide.md) · [`macos-native-guide.md`](./native-os-validation/macos-native-guide.md) |
+| **Workstream 5 — Platform Compatibility & Install Guides** | **`COMPLETED`** | **`BLOCKED_ACCESS`** *(`0` tested)* | [`platform-compatibility/README.md`](./platform-compatibility/README.md) · [`PLATFORM_COMPATIBILITY_MATRIX.md`](./platform-compatibility/PLATFORM_COMPATIBILITY_MATRIX.md) |
 
-- [`campaign-manifest.json`](./campaign-manifest.json) — Structured snapshot hashes, counts, environment inventory, and workstream outcomes.
-- [`environment-inventory.md`](./environment-inventory.md) — Exact OS, Python, binary, SDK, env-var-key, Arabic font, and live command logs (`convert rc=1`, `appuser`, `unittest`, `build_dist`, `benchmark_harness`).
-- [`final-campaign-report.md`](./final-campaign-report.md) — Consolidated Sections `A`–`J` evidence-backed external validation report.
+---
+
+## 2. File & Package Index
+
+- [`campaign-manifest.json`](./campaign-manifest.json) — Machine-readable snapshot hashes, reconciled counts, environment inventory, and `EXT-01..EXT-05` external tasks.
+- [`environment-inventory.md`](./environment-inventory.md) — Verified container hardware/OS/Python/font inventory and live probe logs (`convert rc=1`, `appuser`, ZIP extraction).
+- [`benchmark-reconciliation.md`](./benchmark-reconciliation.md) — Authoritative 9-column reconciliation of all `45` subcases (`3` closed + `25` partial + `17` blocked = `45`; `42` unclosed).
+- [`f03-closure-analysis.md`](./f03-closure-analysis.md) — `F-03` decomposition and exact closure criteria.
+- [`live-model-validation/`](./live-model-validation/README.md) — Manual UI/CLI scenario catalogue (`36` scenarios), `se_40_44_sample.svg`, and evidence templates.
+- [`renderer-validation/`](./renderer-validation/README.md) — `18`-dimension SVG matrix (`34` golden + `7` supplemental cleanroom SVGs), renderer qualification protocol, and `5` focused protocols.
+- [`native-os-validation/`](./native-os-validation/README.md) — Skipped test inventory (`4` protected + `8` supplemental in `tests/test_native_os_validation.py`), gap analysis, and Windows/macOS native guides.
+- [`platform-compatibility/`](./platform-compatibility/README.md) — D1 target vs Validation Infrastructure classification, `2026-12-25` doc re-verification, and `8` 10-section install & smoke guides.
+- [`final-campaign-report.md`](./final-campaign-report.md) — Consolidated executive & handoff report (`EXT-01`..`EXT-05`).

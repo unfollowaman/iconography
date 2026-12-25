@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>Modern Static Bare Href and Var Fallback Fixture</title>
+  <defs>
+    <g id="pill-shape">
+      <rect x="8" y="14" width="32" height="20" rx="10" fill="var(--accent-bg, #2563EB)" stroke="#0F172A" stroke-width="2"/>
+    </g>
+  </defs>
+  <use href="#pill-shape"/>
+</svg>

@@ -1,0 +1,21 @@
+<svg xmlns='http://www.w3.org/2000/svg' xmlns:customns='http://example.invalid/ns' width='48' height='48' viewBox='0 0 48 48' class='widget-card' data-track='card-v1' aria-labelledby='card-heading' role='img'>
+  <title id='card-heading'>Status Card</title>
+  <desc>Synthetic SE-40..44 coupling fixture with highlight badge</desc>
+  <!-- KEEP-HEADER-COMMENT: preserve formatting and unused defs verbatim -->
+  <defs>
+    <linearGradient id='unused-grad' x1='0' y1='0' x2='1' y2='0'>
+      <stop offset='0' stop-color='#64748B'/>
+      <stop offset='1' stop-color='#94A3B8'/>
+    </linearGradient>
+  </defs>
+  <style>
+    .bg-panel { fill: #F1F5F9; stroke: #334155; stroke-width: 2; }
+    .dot-mark { fill: #2563EB; }
+  </style>
+  <rect id='panel-bg' class='bg-panel' data-hook='panel' x='4' y='4' width='40' height='40' rx='6' customns:tag='locked'/>
+  <circle id='dot-primary' class='dot-mark' cx='18' cy='24' r='4' aria-label='primary dot'/>
+  <circle id='dot-secondary' class='dot-mark' cx='30' cy='24' r='4'/>
+  <g id='hidden-helper' display='none'>
+    <circle id='dot-hidden' class='dot-mark' cx='24' cy='12' r='2'/>
+  </g>
+</svg>
