@@ -8,16 +8,13 @@
 ## 1. Decisions Requiring Explicit Owner Input (`Gate 6`)
 
 ### 1.1 Approve `v2.0.0` Release Candidate & Publication Posture
-- **Context:** Proposed version `v2.0.0` builds cleanly (`dist/iconography.zip` `130,434` B / `45edbedccc...`, `dist/iconography-lite.md` `109,182` B / `0316696ad8...`) and passes all `65/65` offline runnable unittests, Layer A checks, clean-install tests, and deterministic `BM-03..12` checks.
+- **Context:** Proposed version `v2.0.0` builds cleanly (`dist/iconography.zip` `130,433` B / `cefe75fb61...`, `dist/iconography-lite.md` `109,182` B / `0316696ad8...`) and passes all `65/65` offline runnable unittests, Layer A checks, clean-install tests, and offline `BM-03..12` checks (`3` full + `25` partial offline + `17` blocked/static = `45` subcases).
 - **Decision Required:** Confirm whether to:
   - **Option A (Full Release Gate):** Complete the targeted external checks in Section 2 first, promote verified platform rows in `PLATFORMS.md` from `Not Tested` -> `Tested`, and then publish **`v2.0.0`**; or
   - **Option B (Pre-Release / Beta Tag):** Publish **`v2.0.0-rc.1`** now via GitHub Releases UI explicitly disclosing untested external targets (`Windows`, `macOS`, live renderers, live LLM hosts, vendor uploads).
 
-### 1.2 Protected File Authorization — Minor Text Update in `iconography/scripts/README.md`
-- **Context:** [`iconography/scripts/README.md`](../../../iconography/scripts/README.md) is a protected Phase 3A baseline file (`SHA-256: d07f55ddb321fa41ed25b7b98e476c1fd89913437f8d193fed780431f8f34ffb`, preserved untouched per baseline lock). Two non-functional documentation lines lag the current skill state:
-  1. **Line 54:** Lists `"INCONCLUSIVE"` instead of `"COMPLETED_PARTIAL"` in the `outcome_state` enumeration example.
-  2. **Line 211:** States the Phase 3A total (`59` tests: `55` passed, `4` skipped) rather than the current suite total (`69` tests: `65` passed, `4` skipped, including `test_interconnectivity_and_packaging.py`).
-- **Decision Required:** Explicitly authorize updating Lines 54 and 211 of `iconography/scripts/README.md` (and rebuilding `dist/iconography.zip` checksums afterward), **or** keep the Phase 3A file byte-identical for `v2.0.0`.
+### 1.2 Completed Owner Authorization — `iconography/scripts/README.md` (`L54` & `L211`)
+- **Status:** **`COMPLETED`** — Owner authorization was granted and applied exclusively to Line 54 (`INCONCLUSIVE` -> `COMPLETED_PARTIAL`) and Line 211 (`59` -> `69` tests: `65` passed, `4` skipped, `0` failed), yielding `19,043` B / `SHA-256: ebe853f7c2f5f0aacd370c3c2e104325d8fde92c8dfa3131a88fbf82570f2d12`, and `dist/` bundles were rebuilt cleanly. No further action required.
 
 ### 1.3 Optional Benchmark Calibration Decisions (`BM-11f` & Secondary Cutoffs)
 - **Context:**
@@ -35,13 +32,13 @@ Each item below could not execute in the sandbox (`Linux x86_64` container witho
 - **Prerequisites:** Windows 10/11 host with `Python >= 3.10.3` and extracted repository source.
 - **Verification Steps:**
   1. Run the existing Windows test suite (`python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v`) to verify `test_native_windows_junction_and_reserved_name` and `test_native_windows_stage_reserved_and_junction_blocked` pass (target: `67/69` or `69/69` depending on platform, `0` failures).
-  2. Rebuild bundles via `tools/build_dist.py` and confirm `dist/iconography.zip` SHA-256 equals `45edbedccc36f25b3ccb6adbcc02646c0c596669cac1b48dfab6b8bc79c42039` and `dist/iconography-lite.md` SHA-256 equals `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275`.
+  2. Rebuild bundles via `tools/build_dist.py` and confirm `dist/iconography.zip` SHA-256 equals `cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4` and `dist/iconography-lite.md` SHA-256 equals `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275`.
 
 ### 2.2 Native macOS (`darwin`) Validation *(Unblocks `2` Skipped Tests + APFS `/var` Parity)*
 - **Prerequisites:** macOS host (`APFS`) with `Python >= 3.10.3`.
 - **Verification Steps:**
   1. Run the existing test suite (`python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v`) so `test_native_macos_var_symlink_canonicalization` and `test_native_macos_stage_canonicalization_and_cleanup` execute and pass.
-  2. Confirm `tools/build_dist.py` emits identical SHA-256 checksums (`45edbedccc...` and `0316696ad8...`).
+  2. Confirm `tools/build_dist.py` emits identical SHA-256 checksums (`cefe75fb61...` and `0316696ad8...`).
 
 ### 2.3 Qualified External SVG Renderer Validation *(Unblocks `BM-02`, `BM-03`, `BM-05`, `BM-06`, `BM-10`, `BM-12c/f` Visual Checks)*
 - **Prerequisites:** Host with at least one `SpecCompliant` renderer (`resvg`, `rsvg-convert`, `inkscape`, or headless `chromium`). *(Note: ImageMagick `6.9.11-60` in this container lacked `rsvg-convert` and failed `rc=1`.)*
@@ -66,16 +63,16 @@ Each item below could not execute in the sandbox (`Linux x86_64` container witho
 Because `.git/` and remote GitHub credentials are unavailable in this container (and `.gitignore` intentionally excludes generated `dist/` bundles from tracked source), handle repository sync and Release publication via your GitHub web/app workflow **after Gate 6 sign-off**:
 
 1. **Sync Source Changes to `main`:**
-   - Ensure tracked source includes all current repository files while keeping `dist/` ignored per `.gitignore` and keeping `SPECIFICATION.md` (`2d619ac6...`) and the 5 untouched Phase 3A files unchanged.
+   - Ensure tracked source includes all current repository files while keeping `dist/` ignored per `.gitignore` and keeping `SPECIFICATION.md` (`2d619ac6...`) and the 4 remaining untouched Phase 3A files unchanged (`iconography/scripts/README.md` holds only the owner-approved L54 & L211 update, `ebe853f7...`).
    - Verify no `__pycache__/`, `*.pyc`, `.DS_Store`, or temporary artifacts enter tracked history.
 2. **Create Release via GitHub Releases Web UI:**
    - Navigate to `https://github.com/unfollowaman/iconography/releases/new`.
    - Select or create tag **`v2.0.0`** targeting `main` (or `v2.0.0-rc.1` if choosing Option B pre-release).
    - Paste the release notes from [`ICONOGRAPHY_RELEASE_MANIFEST.md`](./ICONOGRAPHY_RELEASE_MANIFEST.md) §6 (updating the limitation/platform section if external checks were completed).
    - Attach the **4 verified release assets** from `dist/`:
-     1. `iconography.zip` (`130,434` B, SHA-256 `45edbedccc36f25b3ccb6adbcc02646c0c596669cac1b48dfab6b8bc79c42039`)
+     1. `iconography.zip` (`130,433` B, SHA-256 `cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4`)
      2. `iconography-lite.md` (`109,182` B, SHA-256 `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275`)
-     3. `CHECKSUMS.sha256` (`168` B, SHA-256 `767c2887cefe6e945a90d8c48a9a684a7ac8c33fffe4213ca1e29c881ad25814`)
-     4. `BUILD_MANIFEST.json` (`2,597` B, SHA-256 `096b7c3671a06f95debf411277bc9a24c830db735566c91432fed418606619db`)
+     3. `CHECKSUMS.sha256` (`168` B, SHA-256 `91de47c1ce52f9453490d1d01646176a48fe7db77473418b181bb7368b1fb092`)
+     4. `BUILD_MANIFEST.json` (`2,597` B, SHA-256 `1f8a787fdf2478f23c72fd5fadd8b998d0ca362cd12932d9ada9375272b5204c`)
 3. **Post-Publication Gate 7 Check:**
    - Download the published `iconography.zip` and `iconography-lite.md` from the live GitHub Release page, confirm their SHA-256 checksums match `CHECKSUMS.sha256`, and verify extraction installs cleanly without cloning the repository.

@@ -466,6 +466,20 @@ class TestBenchmarkHarnessAndOfflineSubcases(unittest.TestCase):
         self.assertEqual(svg_audit.audit_svg_file(str(fx_root / "clean" / "bm06_broken_multi_defect.svg"), workspace_root=str(fx_root), profile="p1", mode="audit")["asset_audit_verdict"], "DEFECTS_FOUND")
         self.assertEqual(svg_audit.audit_svg_file(str(fx_root / "adversarial" / "bm11_active_xss_cdata.svg"), workspace_root=str(fx_root), profile="p1", baseline="modern", mode="audit")["asset_audit_verdict"], "HAZARD_DETECTED")
         self.assertEqual(svg_audit.audit_svg_file(str(fx_root / "clean" / "bm09_compound_hazard.svg"), workspace_root=str(fx_root), profile="p1", mode="audit")["asset_audit_verdict"], "HAZARD_DETECTED")
+        bm07d_batch = svg_audit.batch_check_items(
+            [str(fx_root / "clean" / "bm09_compound_hazard.svg"), str(fx_root / "clean" / "bm06_broken_multi_defect.svg")],
+            workspace_root=str(fx_root),
+            profile="p1",
+            baseline="auto",
+            mode="audit",
+        )
+        self.assertEqual(bm07d_batch["exit_code"], 2)
+        self.assertEqual(bm07d_batch["asset_audit_verdict"], "DEFECTS_AND_HAZARDS")
+        self.assertEqual(bm07d_batch["item_count"], 2)
+        self.assertEqual(
+            [item["verdict"] for item in bm07d_batch["items"]],
+            ["HAZARD_DETECTED", "DEFECTS_FOUND"],
+        )
 
         # BM-08b/c batch preflight halt & commit-valid-with-ledger
         valid_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="12" height="12"/></svg>'

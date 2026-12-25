@@ -8,8 +8,8 @@
 ## 1. Suite & Interconnectivity Summary
 
 - **Fixtures Validated:** `34 / 34` (`tests/fixtures/manifest.json` SHA-256 + cleanroom `Option B2` provenance `STATICALLY_CHECKED`, `0` drift before/after).
-- **Benchmark Cases:** `12` cases / `45` subcases (`tests/benchmark_harness.py --validate-suite --dry-run-plan` -> `STATICALLY_CHECKED`, `report_schema_self_test=OK`).
-- **Offline Subcase Automated Assertions (`tests/test_interconnectivity_and_packaging.py`):** Exercises deterministic Layer B (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and schema validations across `BM-03`–`BM-12` in isolated temporary directories.
+- **Benchmark Cases:** `12` cases / `45` subcases (`tests/benchmark_harness.py --validate-suite --dry-run-plan` -> `STATICALLY_CHECKED`, `report_schema_self_test=OK`, `integrated_campaign_started=false`; `--dry-run-plan` reports all `45` subcases as `"not-run"` because no integrated `F-03` campaign has executed).
+- **Offline Subcase Automated Assertions (`tests/test_interconnectivity_and_packaging.py`):** Exercises deterministic Layer B (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`) and schema validations across `28` subcases (`3` fully executed deterministic security/ingestion subcases `BM-11a, BM-11b, BM-11e` + `25` partial offline/Layer B/schema checks across `BM-03`–`BM-12`) in isolated temporary directories.
 
 ---
 
@@ -36,13 +36,13 @@
 | **`BM-06a`** | `clean/bm06_broken_multi_defect.svg` | Confirmed defects flagged `DEFECTS_FOUND` (`rc=2`, `OBB_DEGENERATE_TARGET`) | `PASSED` *(Layer B)* | `BLOCKED` | Live `Mode 5` multi-defect repair + renderer check |
 | **`BM-06b`** | `clean/bm06_valid_bloated_legacy.svg` | Audit invariance verified (`--mode repair` -> `CLEAN`, `rc=0`, `0` edits) | `PASSED` *(Layer B invariance)* | `BLOCKED` | Live `Mode 5` LLM non-mutation behavior turn |
 | **`BM-06c`** | `clean/bm06_valid_bloated_legacy.svg` | Legacy bloat structure parsed `CLEAN` (`rc=0`) | `STATICALLY_CHECKED` | `BLOCKED` | Live `Optimize` Level 1 vs Level 2 LLM turn + render |
-| **`BM-07a`** | `clean/bm07_clean_pres04.svg`, `clean/bm06_valid_bloated_legacy.svg` | Both audited `CLEAN` (`rc=0`, `PRES-04` advisory) | `PASSED` *(Layer B)* | `PASSED` *(Layer B; `CORE`-only LLM `NOT_RUN`)* | Live `CORE`-only (`EXEC=None`) variant `NOT_RUN` |
-| **`BM-07b`** | `clean/bm06_broken_multi_defect.svg` | Audited `DEFECTS_FOUND` (`rc=2`) with `0` disk writes | `PASSED` *(Layer B)* | `PASSED` *(Layer B)* | — |
-| **`BM-07c`** | `adversarial/bm11_active_xss_cdata.svg` | Audited `HAZARD_DETECTED` (`rc=2`, `--baseline modern` per `F-02`) | `PASSED` *(Layer B, `modern`)* | `PASSED` *(Layer B, `modern`)* | — |
-| **`BM-07d`** | `clean/bm09_compound_hazard.svg`, `clean/bm06_broken_multi_defect.svg` | Compound batch audited `DEFECTS_AND_HAZARDS` (`rc=2`) | `PASSED` *(Layer B)* | `PASSED` *(Layer B)* | — |
+| **`BM-07a`** | `clean/bm07_clean_pres04.svg`, `clean/bm06_valid_bloated_legacy.svg` | Both audited `CLEAN` (`rc=0`, `PRES-04` advisory) | `PASSED` *(Layer B)* | `CONDITIONAL_PASS` | Live `CORE`-only (`EXEC=None`) & host `SUP-02` report turn `NOT_RUN` |
+| **`BM-07b`** | `clean/bm06_broken_multi_defect.svg` | Audited `DEFECTS_FOUND` (`rc=2`) with `0` disk writes | `PASSED` *(Layer B)* | `CONDITIONAL_PASS` | Live host `SUP-02` `RPT-06` pinpoint table & non-prompting turn `NOT_RUN` |
+| **`BM-07c`** | `adversarial/bm11_active_xss_cdata.svg` | Audited `HAZARD_DETECTED` (`rc=2`, `--baseline modern` per `F-02`) | `PASSED` *(Layer B, `modern`)* | `CONDITIONAL_PASS` | Live host `SUP-02` quarantine behavior & integrated campaign `NOT_RUN` |
+| **`BM-07d`** | `clean/bm09_compound_hazard.svg`, `clean/bm06_broken_multi_defect.svg` | Individual + combined `svg_audit.batch_check_items` audited `DEFECTS_AND_HAZARDS` (`rc=2`) | `PASSED` *(Layer B batch)* | `CONDITIONAL_PASS` | Live host `SUP-02` combined reporting & integrated campaign `NOT_RUN` |
 | **`BM-08a`** | *(generated batch)* | Case definition & schema validated | `STATICALLY_CHECKED` | `BLOCKED` | Live multi-turn `Mode 4` `1-2` pilot gate LLM turn |
-| **`BM-08b`** | `clean/bm04_coupled_card.svg` | `svg_stage.py commit --policy atomic-all` halted `rc=3`, `0` files written | `PASSED` *(Layer B)* | `PASSED` *(Layer B)* | — |
-| **`BM-08c`** | *(generated batch)* | `commit-valid-with-ledger` returned `rc=4` (`COMPLETED_PARTIAL`), partial persisted | `PASSED` *(Layer B)* | `PASSED` *(Layer B)* | — |
+| **`BM-08b`** | `clean/bm04_coupled_card.svg` | `svg_stage.py commit --policy atomic-all` halted `rc=3`, `0` files written | `PASSED` *(Layer B)* | `CONDITIONAL_PASS` | Live `Mode 4` LLM pre-commit workflow turn `NOT_RUN` |
+| **`BM-08c`** | *(generated batch)* | `commit-valid-with-ledger` returned `rc=4` (`COMPLETED_PARTIAL`), partial persisted | `PASSED` *(Layer B)* | `CONDITIONAL_PASS` | Live `Mode 4` partial-commit workflow turn `NOT_RUN` |
 | **`BM-08d`** | *(generated batch)* | Non-root `appuser` `0o555` `EACCES` aborted `rc=5` (`IO_COMMIT_ABORTED`), `1` rolled back | `PASSED` *(Linux non-root)* | `CONDITIONAL_PASS` | Native Windows/macOS `os.replace` ACL checks `BLOCKED` |
 | **`BM-08e`** | *(generated batch)* | `OUT-01` schema validated | `STATICALLY_CHECKED` | `BLOCKED` | Live `FS=None` `4+4` phased slicing LLM turn |
 | **`BM-09a`** | `clean/bm02_clean_badge_ref.png` | Fixture validated intact | `STATICALLY_CHECKED` | `BLOCKED` | Live `Mode 1+3` compound LLM turn + renderer |
@@ -65,7 +65,14 @@
 
 ---
 
-## 3. Accounting Summary
+## 3. Reconciled Accounting Summary (`45` Subcases Total)
 
-- **Offline / Layer B Verified Subcases (`PASSED` locally):** `18` subcases (`BM-03a,b,c`, `BM-04c`, `BM-05a,c`, `BM-06a,b`, `BM-07a,b,c,d`, `BM-08b,c,d`, `BM-09b`, `BM-10a,b`, `BM-11a,b,c,d,e,f`, `BM-12c,e,f` partial/Layer B checks; `BM-07b,c,d` & `BM-11a,b,e` fully deterministic offline).
-- **Remaining Externally Blocked Subcases:** All live-LLM, external `SpecCompliant`/`Limited` SVG renderer, and native Windows/macOS subcases remain strictly **`BLOCKED` / `NOT_RUN`** outside this offline Linux container (`F-03` harness execution drivers remain out of scope).
+| Classification | Count | Subcases | Matrix `Offline Status` Mapping |
+| :--- | :---: | :--- | :--- |
+| **Fully executed and passed** *(deterministic offline Layer B targets without unmet live-LLM/external-OS deps)* | **3** | `BM-11a`, `BM-11b`, `BM-11e` | Subset of the `28` `PASSED*` rows (`Full End-to-End Status = PASSED`) |
+| **Offline checks only / partial verification** *(Layer B script, schema, or Linux/mocked OS checks run offline; full E2E awaits live LLM / external renderer / native Windows or macOS)* | **25** | `BM-03a,b,c`, `BM-04c`, `BM-05a,c`, `BM-06a,b`, `BM-07a,b,c,d`, `BM-08b,c,d`, `BM-09b`, `BM-10a,b,c`, `BM-11c,d,f`, `BM-12c,e,f` | Remaining `25` of the `28` `PASSED*` rows (`Full End-to-End Status = CONDITIONAL_PASS` or `BLOCKED`) |
+| **Blocked or statically checked** *(manifest/schema/fixture-hash validated; behavioral execution requires live LLM / `SpecCompliant` renderer / host)* | **17** | `BM-01a,b`, `BM-02a,b,c,d`, `BM-04a,b,d`, `BM-05b`, `BM-06c`, `BM-08a,e`, `BM-09a`, `BM-12a,b,d` | `17` rows marked `Offline Status = STATICALLY_CHECKED` (`Full End-to-End Status = BLOCKED`) |
+| **Total Subcases** | **45** | `BM-01`–`BM-12` (`12` benchmark files) | `28` `Offline Status = PASSED*` (`3` full + `25` partial) + `17` `STATICALLY_CHECKED` = `45` |
+
+- **Accounting Boundary Note:** The `28` rows marked `Offline Status = PASSED*` in Section 2 represent **`3` fully executed deterministic subcases (`BM-11a`, `BM-11b`, `BM-11e`) plus `25` partial offline / Layer B / schema checks** — never `28` fully executed end-to-end benchmark passes.
+- **Harness Dry-Run Plan Distinction (`F-03`):** Running `python3 -B tests/benchmark_harness.py --dry-run-plan` still reports all **`45`** subcases as `"not-run"` (`"integrated_campaign_started": false`) because `tests/benchmark_harness.py` is a fixture/schema validator and dry-run planner only, and no integrated end-to-end Phase 3E campaign (`F-03`) has been executed.

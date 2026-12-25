@@ -51,7 +51,7 @@ print({
 | `64` | CLI Usage Error (`USAGE_ERROR`) | Missing required flags, missing arguments, or invalid argument choices (emits structured JSON `error_code: "USAGE_ERROR"` when `--json` is passed) |
 
 - `asset_audit_verdict` is strictly one of: `CLEAN`, `DEFECTS_FOUND`, `HAZARD_DETECTED`, `DEFECTS_AND_HAZARDS`, or `null` (pre-audit halts where `exit_code == 3`).
-- `outcome_state` is strictly one of the 5 canonical tokens: `VERIFIED_COMPLETE`, `VERIFIED_WITH_CAPABILITY_GAPS`, `FAILED_VERIFICATION`, `BLOCKED_PRECONDITION`, or `INCONCLUSIVE`.
+- `outcome_state` is strictly one of the 5 canonical tokens: `VERIFIED_COMPLETE`, `VERIFIED_WITH_CAPABILITY_GAPS`, `FAILED_VERIFICATION`, `BLOCKED_PRECONDITION`, or `COMPLETED_PARTIAL`.
 
 ## CLI Usage & Canonical Contracts (`schema_version: "1.0.0"`)
 
@@ -208,4 +208,4 @@ Run all synthetic-cleanroom unit, security, regression, non-root permission-fail
 python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v
 ```
 
-On Linux x86_64 with `appuser` (`uid=1000`), `55` tests execute and pass natively/mocked, while `4` platform-gated native Windows/macOS tests skip cleanly (`59` total collected).
+On Linux x86_64 with `appuser` (`uid=1000`), `65` tests execute and pass natively/mocked (`0` failed), while `4` platform-gated native Windows/macOS tests skip cleanly (`69` total collected).
