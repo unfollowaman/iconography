@@ -21,3 +21,7 @@ dist/
 node_modules/
 npm-debug.log*
 .aistudio/
+public/assets/aistudio/
+*.log
+.coverage
+

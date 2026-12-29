@@ -24,6 +24,7 @@ Located under [`docs/architecture/validation/external-validation/`](./architectu
 - [`renderer-validation/`](./architecture/validation/external-validation/renderer-validation/README.md) — `resvg` / `rsvg-convert` / Chromium SVG rendering test protocols and supplemental gap fixtures.
 - [`native-os-validation/`](./architecture/validation/external-validation/native-os-validation/README.md) — Step-by-step native Windows (`nt`) and macOS (`darwin`) test guides.
 - [`platform-compatibility/`](./architecture/validation/external-validation/platform-compatibility/README.md) — Standalone host install & smoke guides across `8` target platforms.
+- [`platforms/FIVE_PLATFORM_PREPARATION.md`](./platforms/FIVE_PLATFORM_PREPARATION.md) — Canonical-mirror (`skills/iconography/`) & Layer C manifest preparation across `skills.sh`, Tessl, Cursor, Claude Directory, and Awesome GitHub Copilot.
 
 ---
 

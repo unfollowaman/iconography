@@ -95,6 +95,20 @@ When the host blocks multi-file folders or caps Knowledge uploads (e.g., Legacy/
 | `3` | `iconography-lite-p1.md` | `tier-3-p1` / `omitted=optimize,batch-generation,create-variations,design-language,typography,inspect-and-audit` | Icon & repair core (`Modes 1, 2, 5` + `visual-analysis`, `svg-engineering`, `quality-assurance`); degrades `Profiles 2-3` `<text>` and `SUP-02`. |
 | `4` | `iconography-lite-skill-only.md` | `tier-4-skill-only` / `omitted=all-subdocs` | Emergency `SKILL.md` floor (`<= 250` lines) preserving all security/preservation/honesty invariants. |
 
+### 3.4 Canonical Source, Generated Mirror (`skills/iconography/`) & Plugin Manifests
+ICONOGRAPHY maintains **exactly one authoritative canonical source** in `iconography/` (`18` files). To satisfy ecosystems and plugin marketplaces that expect the `skills/<skill-name>/` convention without creating divergent copies:
+- **Deterministic Mirror (`skills/iconography/`):** Generated verbatim from `iconography/` via `python3 -B tools/sync_adapters.py --sync` and byte-for-byte parity checked via `python3 -B tools/sync_adapters.py --check`. Never edit files inside `skills/iconography/` manually.
+- **Root Layer C Plugin Manifests:**
+  - `.cursor-plugin/plugin.json` (**Cursor Marketplace**) — points `./skills/` to `skills/iconography/`.
+  - `.claude-plugin/plugin.json` (**Anthropic Claude Plugin Directory**) — points `./skills/` to `skills/iconography/` (owner `supportUrl` / `privacyPolicyUrl` and paid-plan directory validation still required).
+  - `.tessl-plugin/plugin.json` (**Tessl Registry**) — points `./skills/` to `skills/iconography/` (`<TESSL_WORKSPACE>` placeholder awaits owner Tessl workspace registration).
+- **`skills.sh` CLI Install (Post-GitHub Push):** Once pushed publicly to `https://github.com/unfollowaman/iconography`, users using Node/npx can install directly with:
+  ```bash
+  npx skills add unfollowaman/iconography --skill iconography
+  ```
+  *(Verified locally on `skills` CLI `1.13.1` against the workspace tree; GitHub remote fetch awaits owner push.)*
+- **Detailed Preparation & Owner Checklists:** See [`docs/platforms/FIVE_PLATFORM_PREPARATION.md`](./docs/platforms/FIVE_PLATFORM_PREPARATION.md).
+
 ---
 
 ## 4. Optional Python Layer B & Meta-Consumer Automation Contract

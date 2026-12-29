@@ -1,0 +1,13 @@
+{
+  "name": "<TESSL_WORKSPACE>/iconography",
+  "version": "2.0.0-rc.1",
+  "description": "Create, edit, vary, batch-generate, repair, audit, and optimize standalone SVGs from briefs, exemplars, design tokens, sketches, or screenshots. Tool-neutral local-first SVG engineering with security-first intake, surgical contract preservation, bounded refinement, capability-honest claims, and optional workspace verification.",
+  "private": false,
+  "author": {
+    "name": "Aman Modi"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/unfollowaman/iconography",
+  "repository": "https://github.com/unfollowaman/iconography",
+  "skills": "./skills/"
+}

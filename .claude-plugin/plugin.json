@@ -1,0 +1,21 @@
+{
+  "name": "iconography",
+  "displayName": "ICONOGRAPHY",
+  "version": "2.0.0-rc.1",
+  "description": "Create, edit, vary, batch-generate, repair, audit, and optimize standalone SVGs from briefs, exemplars, design tokens, sketches, or screenshots. Tool-neutral local-first SVG engineering with security-first intake, surgical contract preservation, bounded refinement, capability-honest claims, and optional workspace verification.",
+  "author": {
+    "name": "Aman Modi"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/unfollowaman/iconography",
+  "repository": "https://github.com/unfollowaman/iconography",
+  "keywords": [
+    "svg",
+    "icons",
+    "vector-graphics",
+    "design-tokens",
+    "security-audit",
+    "accessibility"
+  ],
+  "skills": "./skills/"
+}
