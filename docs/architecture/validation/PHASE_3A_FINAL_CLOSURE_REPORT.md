@@ -25,7 +25,7 @@
   - Tests: `tests/test_svg_audit.py`, `tests/test_svg_preview_sanitize.py`, `tests/test_svg_stage.py`.
   - Evidence: `docs/architecture/validation/PHASE_3A_REMEDIATION_TRACKER.md`, `docs/architecture/validation/PHASE_3A_FINAL_CLOSURE_REPORT.md`.
 - **Workspace Artifact Check:** Zero React/Vite/Node files (`package.json`, `vite.config.*`, `tsconfig*.json`, `node_modules/`, `src/`, `dist/`), zero `__pycache__/` directories, zero `.pyc`/`.pyo` files, zero leftover `/tmp/iconography-*` directories.
-- **AI Studio Session Prompt Assets:** Three prompt attachment Markdown copies reside under `public/assets/aistudio/` (plus `.aistudio/artifacts/...`) as platform-injected inputs. Packaging gates (`Gate 1.2` / `PORT-AC-01`) must continue excluding `public/`, `.aistudio/`, `docs/`, and `tests/` from Layer C `dist/` archives.
+- **AI Studio Session Prompt Assets:** Historical session prompt attachments previously carried under `public/assets/aistudio/` were excluded from all `dist/` archives and subsequently removed from the repository during final cleanup. Packaging gates (`Gate 1.2` / `PORT-AC-01`) continue excluding `.aistudio/`, `docs/`, and `tests/` from Layer C `dist/` archives.
 - **Normative Authority Clarification (UTF-16 XML Decl):** During second-pass auditing, UTF-16LE/BE BOM bytes carrying an inline `<?xml version="1.0" encoding="UTF-8"?>` declaration were verified against `docs/architecture/SEC_INGESTION_ARCHITECTURE.md` §4.2 item 3 (L175), which explicitly permits `utf-16`/`utf-16le`/`utf-16be`/`utf-8` on BOM-declared UTF-16 inputs while requiring strict `utf-8` on UTF-8 inputs. Behavior aligns with normative architecture and was retained without defect classification.
 
 ---

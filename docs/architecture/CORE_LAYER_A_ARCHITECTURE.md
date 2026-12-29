@@ -2,9 +2,9 @@
 
 **Workstream:** Agent 2 — Universal Core Architect (`Layer A`)  
 **Status:** Phase 2 Technical Architecture Specification (Aligned with `@svg-eng`, `@qa-arch`, `@portability`)  
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md)  
-**Audit Provenance:** [`PHASE_2_STAGE_0_RECOVERY_AUDIT.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_STAGE_0_RECOVERY_AUDIT.md), [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) (`OD-S0-01`–`OD-S0-03`, `CF-01`–`CF-24`, `TQ-05`, `TQ-07`)
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md)  
+**Audit Provenance:** [`PHASE_2_STAGE_0_RECOVERY_AUDIT.md`](../audit/PHASE_2_STAGE_0_RECOVERY_AUDIT.md), [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](../audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) (`OD-S0-01`–`OD-S0-03`, `CF-01`–`CF-24`, `TQ-05`, `TQ-07`)
 
 ---
 

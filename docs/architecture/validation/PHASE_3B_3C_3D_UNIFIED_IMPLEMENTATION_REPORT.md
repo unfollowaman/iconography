@@ -30,7 +30,7 @@ Phases **3B (Layer A Universal Core)**, **3C (Layer C Adapters, Licensing & Repr
 
 - Container environment: Linux `x86_64`, `Python 3.11.2`, workspace root `/app/applet`, `uid=0`, `PYTHONDONTWRITEBYTECODE` enforced via `python3 -B`.
 - Repository lacked a `.git` metadata directory in this container (`git` history / SHAs unavailable natively; local file inventory captured directly).
-- Existing trees before Phase 3B–3D work: frozen `SPECIFICATION.md`, `ARCHITECTURE.md`, `docs/`, `iconography/scripts/*` (4 files), `tests/test_*.py` (3 files), and `public/assets/aistudio/` session attachments.
+- Existing trees before Phase 3B–3D work: frozen `SPECIFICATION.md`, `ARCHITECTURE.md`, `docs/`, `iconography/scripts/*` (4 files), `tests/test_*.py` (3 files), plus historical `public/assets/aistudio/` prompt attachments (removed in final repo cleanup).
 
 ---
 
@@ -133,7 +133,7 @@ Phases **3B (Layer A Universal Core)**, **3C (Layer C Adapters, Licensing & Repr
   - Phase 3D (`48`): `tests/benchmark_harness.py`, `tests/fixtures/README.md`, `tests/fixtures/manifest.json`, `34` synthetic fixture files under `tests/fixtures/{clean,sprites,adversarial}/`, `tests/cases/README.md`, and `tests/cases/BM-01.json`..`BM-12.json`.
   - Evidence (`1`): `docs/architecture/validation/PHASE_3B_3C_3D_UNIFIED_IMPLEMENTATION_REPORT.md`.
 - **Updated (`1` tracker):** `docs/architecture/validation/PHASE_3_ENTRY_READINESS_CHECKLIST.md`.
-- **Untouched Immutable / Accepted Files:** `SPECIFICATION.md`, all Phase 3A `iconography/scripts/*` & `tests/test_*.py`, `docs/audit/*`, and `public/assets/aistudio/*`.
+- **Untouched Immutable / Accepted Files:** `SPECIFICATION.md`, all Phase 3A `iconography/scripts/*` & `tests/test_*.py`, and `docs/audit/*`. *(Temporary `public/assets/aistudio/*` prompt attachments were later removed cleanly.)*
 
 ---
 

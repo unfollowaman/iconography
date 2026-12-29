@@ -16,3 +16,8 @@ Thumbs.db
 
 # Generated Layer C release bundles (built reproducibly; never committed on branch)
 dist/
+
+# Node preview dependencies & platform scratch metadata
+node_modules/
+npm-debug.log*
+.aistudio/

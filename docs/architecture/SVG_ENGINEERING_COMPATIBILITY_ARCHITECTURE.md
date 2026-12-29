@@ -1,10 +1,10 @@
 # ICONOGRAPHY — SVG Engineering & Compatibility Architecture (Phase 2)
 
 **Status:** Phase 2 Specialist Architecture Specification (`svg-eng`, Agent 3)  
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified; `ENG-01`–`ENG-16`, `VIS-01`–`VIS-04`, `QUAL-01`–`QUAL-03`, `PRES-01`–`PRES-04`, `SUP-01`, `SUP-04`, `OUT-02`, `OUT-04`, `AUTO-03`, `AUTO-04`, `ERR-02`, Sections 15–17)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md)  
-**Stage 0 Reconciliation Baseline:** [`docs/audit/`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_STAGE_0_RECOVERY_AUDIT.md) (`CF-03`, `CF-04`, `CF-07`–`CF-17`, `CF-20`, `CF-22`)  
-**Recovered Sources Reconciled (Read-Only):** [`E:\New\svg-engineering.md`](file:///E:/New/svg-engineering.md), [`E:\New\design-language.md`](file:///E:/New/design-language.md), [`E:\New\visual-analysis.md`](file:///E:/New/visual-analysis.md)  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified; `ENG-01`–`ENG-16`, `VIS-01`–`VIS-04`, `QUAL-01`–`QUAL-03`, `PRES-01`–`PRES-04`, `SUP-01`, `SUP-04`, `OUT-02`, `OUT-04`, `AUTO-03`, `AUTO-04`, `ERR-02`, Sections 15–17)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md)  
+**Stage 0 Reconciliation Baseline:** [`docs/audit/`](../audit/PHASE_2_STAGE_0_RECOVERY_AUDIT.md) (`CF-03`, `CF-04`, `CF-07`–`CF-17`, `CF-20`, `CF-22`)  
+**Recovered Sources Reconciled (Read-Only):** `legacy/svg-engineering.md`, `legacy/design-language.md`, `legacy/visual-analysis.md`  
 **Cross-Workstream Alignments:** Board `#12`, `#13`, `#16`, `#17`, `#20`, `#21` (`@qa-arch`), `#22` (`@tooling`), `#23`
 
 ---

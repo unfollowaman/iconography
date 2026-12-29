@@ -1,6 +1,6 @@
 # ICONOGRAPHY — Phase 2, Stage 0: Conflict and Decision Register
 
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
 **Audit Date:** 2026-12-14  
 **Purpose:** Strictly separate confirmed document conflicts, conflicts already settled by Phase 1 v2.0, unresolved technical/calibration questions for Phase 2 engineering, genuine owner decisions (including those ratified during Stage 0), and architectural risks.
 
@@ -8,7 +8,7 @@
 
 ## 1. Confirmed Conflicts (Recovered v1.x Documents vs. Phase 1 v2.0)
 
-Every conflict below was directly observed by inspecting [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) alongside the five recovered documents in `E:\New`.
+Every conflict below was directly observed by inspecting [`SPECIFICATION.md`](../../SPECIFICATION.md) alongside the five recovered documents in `E:\New`.
 
 ### 1.1 Operating Modes & Supporting Capabilities (Prompt §4.2, §4.6)
 
@@ -101,7 +101,7 @@ These items do **not** require owner policy votes unless empirical limits force 
 
 | Decision ID | Topic | Ratified Owner Choice | Architectural Impact |
 | :--- | :--- | :--- | :--- |
-| **OD-S0-01** *(Q1)* | **Authoritative File & Stage 0 Deliverable Placement** | Treat existing [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified) as the canonical Phase 1 baseline (former `SPECIFICATION(1).md`), and write the 5 Stage 0 audit deliverables to `E:\Antigravity\Projects\Iconography\docs\audit\`. | Eliminates specification filename ambiguity while leaving `E:\New` untouched and keeping root workspace clean until Phase 2 authoring begins. |
+| **OD-S0-01** *(Q1)* | **Authoritative File & Stage 0 Deliverable Placement** | Treat existing [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified) as the canonical Phase 1 baseline (former `SPECIFICATION(1).md`), and write the 5 Stage 0 audit deliverables to `E:\Antigravity\Projects\Iconography\docs\audit\`. | Eliminates specification filename ambiguity while leaving `E:\New` untouched and keeping root workspace clean until Phase 2 authoring begins. |
 | **OD-S0-02** *(Q2)* | **Layer A Topology for `SUP-01..04` & `typography.md`** | Keep `workflows/` strictly for the **5 primary modes**; add dedicated one-level supporting files (`operations/optimize.md` for `SUP-01`, `operations/inspect-and-audit.md` for `SUP-02`); expand `design-language.md` for `SUP-04` brownfield/token rules across `Modes 1–4`; retain `references/typography.md` as a dedicated conditional reference for `Profiles 2–3` live `<text>`. | Prevents `Mode 5` / `Optimize` contamination (`OD-01`), prevents phantom Mode 6 creation, respects `TREE-04` 1-level package depth, and integrates `SUP-04` across creation/modification modes. |
 | **OD-S0-03** *(Q3)* | **Layer B (`scripts/`) 3-Script Split & Permission Isolation** | Split Layer B into three optional, Python stdlib-only single-purpose scripts: (1) `scripts/svg_audit.py` (strictly read-only inspection, parser-backed AST security, fail-closed `SAFE-01` DTD, `INP-01`, `OD-07` sprite validation); (2) `scripts/svg_preview_sanitize.py` (isolated ephemeral sanitized preview generation only, zero source mutation); (3) `scripts/svg_stage.py` (strictly authorized, workspace-contained staging and atomic replacement when `EXEC=WorkspaceWritable` + `FS=ReadWrite`, honoring `PRES-03`/`ERR-03` and never claiming host atomicity when unguaranteed). | Resolves `TOOL-02` vs. `SAFE-03`/`PRES-03`/`ERR-03`/`RPT-01` cleanly with least-privilege separation of audit, preview, and commit permissions. |
 

@@ -2,8 +2,8 @@
 
 **Milestone:** Phase 2 — Architecture Engineering & Design Validation  
 **Owner:** Agent 6 — Portability and Distribution Architect (`portability`)  
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md) (`OD-S0-01`–`OD-S0-03`)  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md) (`OD-S0-01`–`OD-S0-03`)  
 **Scope:** Layer C (`PLATFORMS.md` + `dist/` packaging separation), live platform verification (`TQ-08`), size/token-budget strategy (`TQ-05`), reproducible bundle generation (`BUNDLE-01..03`), Meta-Consumer CI/orchestration invocation profile, and Layer C portability acceptance criteria.  
 **Live Vendor Verification Date:** `2026-12-15`  
 
@@ -44,7 +44,7 @@ ICONOGRAPHY separates domain engineering intelligence (**Layer A**), optional de
 | **`PLAT-04`** | Layer A and Layer B NEVER infer runtime capabilities (`FS`, `EXEC`, `RENDER`, `VISION`, `PREVIEW`) from host platform brand names (`PORT-02`, `EXEC-01`). Layer C capability notes in `PLATFORMS.md` are informational for human installers and CI operators only. | Prevents brittle platform-name branching when user settings vary (e.g., Claude.ai code execution toggled off, or Antigravity terminal sandbox disabled). |
 | **`PLAT-05`** | Platform-specific optional metadata files (e.g., Codex `agents/openai.yaml` UI policy or Antigravity `.agents/skills.json` registration) MUST be documented as optional post-install steps in `PLATFORMS.md`, NEVER committed inside core `iconography/` unless explicitly ratified. | Preserves Principle B minimal footprint and `TREE-04` / `TREE-05` cleanliness. |
 | **`DIST-01`** | `PLATFORMS.md`, `README.md`, `CHANGELOG.md`, `docs/`, `tests/`, and `dist/` MUST stay strictly outside `iconography/` (`TREE-03`) so folder copies and ZIP archives never ship development material into agent context windows. | Prevents specification/fixture bloat and style leakage into runtime prompts. |
-| **`DIST-02`** | End-user installation and execution MUST remain strictly GitHub-auth-free, `git`-binary-free, and Node/npm-free (`PROD-03`, `PROD-06`, `PROD-07`); GitHub is strictly a developer source and public release-asset channel. See [OPEN_SOURCE_DISTRIBUTION_ARCHITECTURE.md](file:///E:/Antigravity/Projects/Iconography/docs/architecture/product-alignment/OPEN_SOURCE_DISTRIBUTION_ARCHITECTURE.md). | Ensures non-developer users and locked-down sandboxes install `iconography/`, `dist/iconography.zip`, or `dist/iconography-lite.md` without developer tooling or accounts. |
+| **`DIST-02`** | End-user installation and execution MUST remain strictly GitHub-auth-free, `git`-binary-free, and Node/npm-free (`PROD-03`, `PROD-06`, `PROD-07`); GitHub is strictly a developer source and public release-asset channel. See [OPEN_SOURCE_DISTRIBUTION_ARCHITECTURE.md](./product-alignment/OPEN_SOURCE_DISTRIBUTION_ARCHITECTURE.md). | Ensures non-developer users and locked-down sandboxes install `iconography/`, `dist/iconography.zip`, or `dist/iconography-lite.md` without developer tooling or accounts. |
 
 ### 1.2 Meta-Consumer CI & Multi-Agent Orchestration Invocation Profile
 

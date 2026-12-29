@@ -1,10 +1,10 @@
 # ICONOGRAPHY — Phase 2: Quality Assurance & Verification Architecture
 
 **Document Role:** Specialist Architecture Specification — Agent 4 (`@qa-arch`)  
-**Authoritative Product Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md)  
-**Stage 0 Audit Traceability:** [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) (`CF-03`, `CF-06`, `CF-08`, `CF-14`, `CF-15`, `CF-17`, `CF-18`, `CF-19`–`CF-22`, `TQ-03`, `TQ-04`, `TQ-06`)  
-**Reconciled Read-Only Sources:** [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md), [`E:\New\design-language.md`](file:///E:/New/design-language.md)  
+**Authoritative Product Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md)  
+**Stage 0 Audit Traceability:** [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](../audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) (`CF-03`, `CF-06`, `CF-08`, `CF-14`, `CF-15`, `CF-17`, `CF-18`, `CF-19`–`CF-22`, `TQ-03`, `TQ-04`, `TQ-06`)  
+**Reconciled Read-Only Sources:** `legacy/quality-assurance.md`, `legacy/design-language.md`  
 **Governs Downstream Deliverables:** `iconography/references/quality-assurance.md`, QA/reporting routing in `iconography/SKILL.md`, `iconography/operations/{inspect-and-audit,optimize}.md`, verification gates in `iconography/workflows/*.md`, Layer B verification schemas (`scripts/*`), and `tests/{fixtures,cases}/` (§17.2).
 
 ---
@@ -25,7 +25,7 @@ It resolves four blocking Stage 0 defects in the recovered v1.x corpus:
 
 ### 1.1 Foundational QA Invariants (Preserved Evidence Rules)
 
-The following foundational invariants from [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) and [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md) (§1, §2.1–2.3, §5.1, §8.3, §11.2) govern every check in ICONOGRAPHY:
+The following foundational invariants from [`SPECIFICATION.md`](../../SPECIFICATION.md) and `legacy/quality-assurance.md` (§1, §2.1–2.3, §5.1, §8.3, §11.2) govern every check in ICONOGRAPHY:
 
 1. **Independence of Evidence (`QUAL-01`–`QUAL-03`, `VER-02`–`VER-06`, `RPT-04`):** Passing one Quality Layer or verification check never proves another. Well-formed XML (Layer 1) does not prove unclipped geometry (Layer 2), visual fidelity (Layer 3), or contract preservation (Layer 4). Reading source never proves parser validity; rendering never proves visual inspection.
 2. **In-Session Final-Artifact Currency (`VER-01`):** Every claim requires evidence collected in the current session against the **exact final SVG artifact bytes**. Any edit (including ID re-scoping, attribute edits, or whitespace cleanup) invalidates prior evidence for affected dimensions until re-verified.
@@ -68,7 +68,7 @@ Per `SPECIFICATION.md` §17.1 #4, every downstream Phase 2 check states **ID & Q
 
 | Field | Decision Specification (`TDR-QV-01`: Unification on Phase 1 v2.0 Model & Retirement of `L1–L5` / `QA-02`) |
 | :--- | :--- |
-| **Problem** | [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md) uses linear verification levels (`L1`–`L5`), five custom quality dimensions (§1.1), `QA-02` / `D-04` ("no aggregate status"), `Critical/Minor/Note` severities, `QC-54` ("never overwrite"), `QC-61` (`15%` text slack), `QA-21` (`128px/1024px`), and `BA-01..08`, and legacy `CAP-*` predicates (`CF-18`), directly contradicting [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (`CF-15`, `CF-18`, `CF-19`, `CF-20`, `CF-21`). Maintaining both systems creates contradictory gates and reporting drift. |
+| **Problem** | `legacy/quality-assurance.md` uses linear verification levels (`L1`–`L5`), five custom quality dimensions (§1.1), `QA-02` / `D-04` ("no aggregate status"), `Critical/Minor/Note` severities, `QC-54` ("never overwrite"), `QC-61` (`15%` text slack), `QA-21` (`128px/1024px`), and `BA-01..08`, and legacy `CAP-*` predicates (`CF-18`), directly contradicting [`SPECIFICATION.md`](../../SPECIFICATION.md) (`CF-15`, `CF-18`, `CF-19`, `CF-20`, `CF-21`). Maintaining both systems creates contradictory gates and reporting drift. |
 | **Phase 1 Requirement** | `§9.1` (4 Quality Layers), `§14.1–14.3` (`VER-01..06`, `RPT-01..06`, 5 Outcome States, `Asset Audit Verdict`, 7 Claim Categories), `§17.1 #4`, `§17.2`, `PRES-03`, `ENG-13`, `VIS-03`. |
 | **Options Considered** | (A) Keep `L1–L5` inside `quality-assurance.md` and translate only in `SKILL.md`; (B) Retire `L1–L5`, `QA-02`/`D-04`, and conflicting legacy IDs completely while preserving every valid underlying evidence distinction from `E:\New\quality-assurance.md` §2.1–2.2, §5.1, and §8.3 inside Phase 1 v2.0's 4 Layers + 7 Claims + 5 Outcome States + `RPT-06`. |
 | **Reasoning** | Option A creates two competing reporting taxonomies (prohibited by `CF-19`), conflates browser rendering with host compatibility (`L5`), and encourages `QA-02` refusal of deterministic Outcome States required by Meta-Consumers (`RPT-01`). Option B eliminates dual vocabularies while retaining 100% of the hard-won anti-inflation and diff-evidence precision of `E:\New`. |
@@ -195,7 +195,7 @@ Each asset under evaluation carries an explicit per-artifact verification state:
 
 | Field | Decision Specification (`TDR-QV-02`: Reversing Recovered Stage 6/7 Render-Before-Validate Inversion) |
 | :--- | :--- |
-| **Problem** | Recovered [`E:\New\ARCHITECTURE.md`](file:///E:/New/ARCHITECTURE.md) §9.2 and [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md) §9 execute rendering and visual inspection (Stage 6) *before* XML parsing and structural/security checks (Stage 7), exposing renderers and browser DOM previews to XXE, amplification bombs, SSRF, and stored XSS (`CF-06`). |
+| **Problem** | Recovered `legacy/ARCHITECTURE.md` §9.2 and `legacy/quality-assurance.md` §9 execute rendering and visual inspection (Stage 6) *before* XML parsing and structural/security checks (Stage 7), exposing renderers and browser DOM previews to XXE, amplification bombs, SSRF, and stored XSS (`CF-06`). |
 | **Phase 1 Requirement** | `INP-01`, `SAFE-01..03`, `SAFE-05`, `SAFE-07`, `ERR-01`, `VER-01..06`. |
 | **Options Considered** | (A) Keep render-first with heuristic LLM glance; (B) Strictly enforce Phase A (`INP-01` -> `SAFE-07/01/02/05` -> `SAFE-03`) before any existing-SVG render, and Phase B (`Stage B1 Parse/AST -> B2 Safe Render -> B3 Visual Inspect -> B4 Baseline Diff -> B5 Refine + VER-01 Invalidate`) for all deliverables. |
 | **Reasoning** | Rendering or mounting unvalidated XML allows `<!DOCTYPE>` entity expansion, `<use>`/`<feImage>` memory bombs, `<script>` execution, and UNC/network leaks before safety filters ever inspect the DOM. Even newly generated SVGs can accidentally contain degenerate infinite loops or `<filter>` bounds blowing raster memory unless Stage B1 checks bounds/syntax first. |
@@ -413,7 +413,7 @@ When any budget counter hits `0` with unresolved `Blocking` (or unaccepted confi
 
 | Field | Decision Specification (`TDR-QV-04`: Dual-Density `RPT-05` + `iconography.report.v1` Meta-Consumer Contract) |
 | :--- | :--- |
-| **Problem** | [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md) §11.1 forced a fixed 10-line verification block on every task (or an under-disclosing 1-line collapse) and provided no structured Meta-Consumer interface. Phase 1 `RPT-05` requires concise plain-English **3-field** summaries for routine single-asset human requests while enforcing full structured tables/ledgers on complex/audit/batch/failure runs AND deterministic machine-extractable status/ledgers for Meta-Consumers (`§4.1`, `AUTO-01`, `RPT-01`). |
+| **Problem** | `legacy/quality-assurance.md` §11.1 forced a fixed 10-line verification block on every task (or an under-disclosing 1-line collapse) and provided no structured Meta-Consumer interface. Phase 1 `RPT-05` requires concise plain-English **3-field** summaries for routine single-asset human requests while enforcing full structured tables/ledgers on complex/audit/batch/failure runs AND deterministic machine-extractable status/ledgers for Meta-Consumers (`§4.1`, `AUTO-01`, `RPT-01`). |
 | **Phase 1 Requirement** | `§4.1` (Meta-Consumer), `AUTO-01`, `OUT-03`, `OUT-04`, `RPT-01..06`, `CF-21`. |
 | **Options Considered** | (A) Append a raw ```json``` envelope to every single response including routine human icon chats; (B) Use HTML `<!-- ... -->` comments inside routine Markdown; (C) Dual-Channel Reporting Contract: **Mode A** (Routine 3-field plain-English summary with deterministic inline `<OUTCOME_STATE>` token & backticked claim labels), **Mode B** (Full structured Markdown tables/ledgers with deterministic header keys), and **Meta-Consumer Machine Mode** (explicit automated/CI/non-interactive/structured invocation emitting deterministic fenced JSON `iconography.report.v1` aligned with Layer B script schemas). |
 | **Reasoning** | Option A violates `RPT-05`'s explicit prohibition against drowning routine human icon UX in verbose compliance jargon/blocks. Option B leaks raw `<!-- ... -->` text into plain-text CLI terminals (`Claude Code`, `Codex CLI`). Option C gives human chat users spotless 3-field plain-English output in routine tasks while keeping `<OUTCOME_STATE>` and claim tokens regex-extractable in `Outcome (<OUTCOME_STATE>):` AND delivering complete `iconography.report.v1` JSON for automated orchestrators (`Meta-Consumer`) and CI pipelines! |

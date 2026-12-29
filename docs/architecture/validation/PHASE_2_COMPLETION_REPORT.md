@@ -2,8 +2,8 @@
 
 **Project:** ICONOGRAPHY  
 **Phase:** 2 — Architecture Engineering & Design Validation  
-**Baseline Authority:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (Phase 1 v2.0, `OD-01`–`OD-07` Ratified, `77` Requirements across `15` Families, verified SHA-256 unchanged: `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
-**Phase 2 Status:** **READY FOR OWNER APPROVAL — ALL 8 QUALITY GATES PASSED** (`Stage E APPROVED`, `Stage F INTEGRATION_PASSED`, `0` Open Blocking/Major Defects; `ADV-01`–`ADV-03` & `RSK-01`–`RSK-05` tracked as non-blocking Phase 3 carryovers; independent evidence reconciliation in [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_FINAL_RECONCILIATION_REPORT.md))
+**Baseline Authority:** [`SPECIFICATION.md`](../../../SPECIFICATION.md) (Phase 1 v2.0, `OD-01`–`OD-07` Ratified, `77` Requirements across `15` Families, verified SHA-256 unchanged: `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
+**Phase 2 Status:** **READY FOR OWNER APPROVAL — ALL 8 QUALITY GATES PASSED** (`Stage E APPROVED`, `Stage F INTEGRATION_PASSED`, `0` Open Blocking/Major Defects; `ADV-01`–`ADV-03` & `RSK-01`–`RSK-05` tracked as non-blocking Phase 3 carryovers; independent evidence reconciliation in [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](./PHASE_2_FINAL_RECONCILIATION_REPORT.md))
 
 ---
 
@@ -22,15 +22,15 @@ Phase 2 Architecture Engineering & Design Validation was executed as a supervise
 
 | Agent | Role & Scope | Deliverables | Stage E / F Sign-Off |
 | :--- | :--- | :--- | :--- |
-| `coordinator` | Principal Architecture Lead & Integrator | [`ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/ARCHITECTURE.md), [`ARCHITECTURE_MATRICES.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/ARCHITECTURE_MATRICES.md), [`TECHNICAL_DECISION_RECORD.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/TECHNICAL_DECISION_RECORD.md), [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md), `PHASE_2_COMPLETION_REPORT.md` | **COMPLETE / CONSOLIDATED** |
-| `security` | Security Architecture Engineer (`SAFE-01..07`, `INP-01/03`, `OD-07`) | [`SEC_INGESTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SEC_INGESTION_ARCHITECTURE.md) + `sec_prototype.py` / `test_sec_prototype.py` (`23/23` OK) | **COMPLETE (`SEC-REV-02..10` CLOSED)** |
-| `core-arch` | Universal Core Architect (`Layer A`, `MODE-01..05`, `SUP-01..04`, `TQ-07`) | [`CORE_LAYER_A_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/CORE_LAYER_A_ARCHITECTURE.md) | **COMPLETE (`ARCH-REV-02` CLOSED)** |
-| `svg-eng` | SVG Engineering Specialist (`ENG-01..16`, `OD-04/07`, `PRES-01..04`, `typography.md`) | [`SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md) | **COMPLETE (`INT-08`, `CR-04/06/07` CLOSED)** |
-| `qa-arch` | QA & Verification Architect (`VER-01..06`, `RPT-01..06`, `TQ-03/04/06`, `BM-01..12`) | [`QA_VERIFICATION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/QA_VERIFICATION_ARCHITECTURE.md) | **COMPLETE (`INT-01/03/05/07`, `CR-01/03..05`, `ARCH-REV-03` CLOSED)** |
-| `tooling` | Execution & Tooling Engineer (Layer B 3 scripts, `ERR-03`, `PRES-03`) | [`EXECUTION_TOOLING_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/EXECUTION_TOOLING_ARCHITECTURE.md) + `proto_svg_*.py` / `run_tooling_prototypes.py` (`116/116` PASSED) | **COMPLETE (`SEC-REV-01..08`, `SEC-REV-10`, `ARCH-REV-01/03`, `INT-01/02/06` CLOSED)** |
-| `portability` | Portability & Distribution Architect (Layer C, `TQ-05/08`) | [`PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/PORTABILITY_DISTRIBUTION_ARCHITECTURE.md) | **COMPLETE (`INT-04/05`, `CR-02/03/05`, `ARCH-REV-04` CLOSED)** |
-| `reviewer` | Independent Adversarial Reviewer | [`ARCHITECTURE_REVIEW_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/ARCHITECTURE_REVIEW_REPORT.md), [`SECURITY_REVIEW_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/SECURITY_REVIEW_REPORT.md), [`CONTRADICTION_AND_RISK_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/CONTRADICTION_AND_RISK_REPORT.md) | **APPROVED (`Gates 1–8 PASS`, `21/21` findings closed)** |
-| `integrator` | Integration & Consistency Agent | [`INTEGRATION_AND_COVERAGE_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/INTEGRATION_AND_COVERAGE_REPORT.md) | **`INTEGRATION_PASSED` (`9/9 INT` closed, `77/77`, `24/24`)** |
+| `coordinator` | Principal Architecture Lead & Integrator | [`ARCHITECTURE.md`](../../../ARCHITECTURE.md), [`ARCHITECTURE_MATRICES.md`](../ARCHITECTURE_MATRICES.md), [`TECHNICAL_DECISION_RECORD.md`](../TECHNICAL_DECISION_RECORD.md), [`WORKSTREAM_LEDGER.md`](../WORKSTREAM_LEDGER.md), `PHASE_2_COMPLETION_REPORT.md` | **COMPLETE / CONSOLIDATED** |
+| `security` | Security Architecture Engineer (`SAFE-01..07`, `INP-01/03`, `OD-07`) | [`SEC_INGESTION_ARCHITECTURE.md`](../SEC_INGESTION_ARCHITECTURE.md) + `sec_prototype.py` / `test_sec_prototype.py` (`23/23` OK) | **COMPLETE (`SEC-REV-02..10` CLOSED)** |
+| `core-arch` | Universal Core Architect (`Layer A`, `MODE-01..05`, `SUP-01..04`, `TQ-07`) | [`CORE_LAYER_A_ARCHITECTURE.md`](../CORE_LAYER_A_ARCHITECTURE.md) | **COMPLETE (`ARCH-REV-02` CLOSED)** |
+| `svg-eng` | SVG Engineering Specialist (`ENG-01..16`, `OD-04/07`, `PRES-01..04`, `typography.md`) | [`SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](../SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md) | **COMPLETE (`INT-08`, `CR-04/06/07` CLOSED)** |
+| `qa-arch` | QA & Verification Architect (`VER-01..06`, `RPT-01..06`, `TQ-03/04/06`, `BM-01..12`) | [`QA_VERIFICATION_ARCHITECTURE.md`](../QA_VERIFICATION_ARCHITECTURE.md) | **COMPLETE (`INT-01/03/05/07`, `CR-01/03..05`, `ARCH-REV-03` CLOSED)** |
+| `tooling` | Execution & Tooling Engineer (Layer B 3 scripts, `ERR-03`, `PRES-03`) | [`EXECUTION_TOOLING_ARCHITECTURE.md`](../EXECUTION_TOOLING_ARCHITECTURE.md) + `proto_svg_*.py` / `run_tooling_prototypes.py` (`116/116` PASSED) | **COMPLETE (`SEC-REV-01..08`, `SEC-REV-10`, `ARCH-REV-01/03`, `INT-01/02/06` CLOSED)** |
+| `portability` | Portability & Distribution Architect (Layer C, `TQ-05/08`) | [`PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](../PORTABILITY_DISTRIBUTION_ARCHITECTURE.md) | **COMPLETE (`INT-04/05`, `CR-02/03/05`, `ARCH-REV-04` CLOSED)** |
+| `reviewer` | Independent Adversarial Reviewer | [`ARCHITECTURE_REVIEW_REPORT.md`](./ARCHITECTURE_REVIEW_REPORT.md), [`SECURITY_REVIEW_REPORT.md`](./SECURITY_REVIEW_REPORT.md), [`CONTRADICTION_AND_RISK_REPORT.md`](./CONTRADICTION_AND_RISK_REPORT.md) | **APPROVED (`Gates 1–8 PASS`, `21/21` findings closed)** |
+| `integrator` | Integration & Consistency Agent | [`INTEGRATION_AND_COVERAGE_REPORT.md`](./INTEGRATION_AND_COVERAGE_REPORT.md) | **`INTEGRATION_PASSED` (`9/9 INT` closed, `77/77`, `24/24`)** |
 | `monitor` | Swarm Stall Monitor | `swarm_monitor` board oversight | **COMPLETE** |
 
 ---
@@ -38,28 +38,28 @@ Phase 2 Architecture Engineering & Design Validation was executed as a supervise
 ## 3. Created Files & Observed Inventory (Zero Immutable Sources Modified)
 
 ### 3.1 Master & Architecture Deliverables (`E:\Antigravity\Projects\Iconography\`)
-- [`ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/ARCHITECTURE.md) (`251` lines, `36,184` bytes)
-- [`docs/architecture/CORE_LAYER_A_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/CORE_LAYER_A_ARCHITECTURE.md) (`531` lines, `83,689` bytes)
-- [`docs/architecture/SEC_INGESTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SEC_INGESTION_ARCHITECTURE.md) (`456` lines, `83,036` bytes)
-- [`docs/architecture/EXECUTION_TOOLING_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/EXECUTION_TOOLING_ARCHITECTURE.md) (`452` lines, `77,134` bytes)
-- [`docs/architecture/SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md) (`519` lines, `100,005` bytes)
-- [`docs/architecture/QA_VERIFICATION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/QA_VERIFICATION_ARCHITECTURE.md) (`712` lines, `134,885` bytes)
-- [`docs/architecture/PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/PORTABILITY_DISTRIBUTION_ARCHITECTURE.md) (`366` lines, `64,874` bytes)
-- [`docs/architecture/ARCHITECTURE_MATRICES.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/ARCHITECTURE_MATRICES.md) (`244` lines, `51,496` bytes) — Matrices 1–10
-- [`docs/architecture/TECHNICAL_DECISION_RECORD.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/TECHNICAL_DECISION_RECORD.md) (`137` lines, `23,186` bytes) — `TDR-01`–`TDR-12`
-- [`docs/architecture/WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md) (`52` lines, `7,891` bytes)
+- [`ARCHITECTURE.md`](../../../ARCHITECTURE.md) (`251` lines, `36,184` bytes)
+- [`docs/architecture/CORE_LAYER_A_ARCHITECTURE.md`](../CORE_LAYER_A_ARCHITECTURE.md) (`531` lines, `83,689` bytes)
+- [`docs/architecture/SEC_INGESTION_ARCHITECTURE.md`](../SEC_INGESTION_ARCHITECTURE.md) (`456` lines, `83,036` bytes)
+- [`docs/architecture/EXECUTION_TOOLING_ARCHITECTURE.md`](../EXECUTION_TOOLING_ARCHITECTURE.md) (`452` lines, `77,134` bytes)
+- [`docs/architecture/SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](../SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md) (`519` lines, `100,005` bytes)
+- [`docs/architecture/QA_VERIFICATION_ARCHITECTURE.md`](../QA_VERIFICATION_ARCHITECTURE.md) (`712` lines, `134,885` bytes)
+- [`docs/architecture/PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](../PORTABILITY_DISTRIBUTION_ARCHITECTURE.md) (`366` lines, `64,874` bytes)
+- [`docs/architecture/ARCHITECTURE_MATRICES.md`](../ARCHITECTURE_MATRICES.md) (`244` lines, `51,496` bytes) — Matrices 1–10
+- [`docs/architecture/TECHNICAL_DECISION_RECORD.md`](../TECHNICAL_DECISION_RECORD.md) (`137` lines, `23,186` bytes) — `TDR-01`–`TDR-12`
+- [`docs/architecture/WORKSTREAM_LEDGER.md`](../WORKSTREAM_LEDGER.md) (`52` lines, `7,891` bytes)
 
 ### 3.2 Validation Deliverables (`docs/architecture/validation/`)
-- [`ARCHITECTURE_REVIEW_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/ARCHITECTURE_REVIEW_REPORT.md) (`71` lines, `10,827` bytes)
-- [`SECURITY_REVIEW_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/SECURITY_REVIEW_REPORT.md) (`148` lines, `20,846` bytes)
-- [`CONTRADICTION_AND_RISK_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/CONTRADICTION_AND_RISK_REPORT.md) (`90` lines, `13,945` bytes)
-- [`INTEGRATION_AND_COVERAGE_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/INTEGRATION_AND_COVERAGE_REPORT.md) (`122` lines, `21,197` bytes)
-- [`PHASE_2_COMPLETION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_COMPLETION_REPORT.md) *(this report)*
+- [`ARCHITECTURE_REVIEW_REPORT.md`](./ARCHITECTURE_REVIEW_REPORT.md) (`71` lines, `10,827` bytes)
+- [`SECURITY_REVIEW_REPORT.md`](./SECURITY_REVIEW_REPORT.md) (`148` lines, `20,846` bytes)
+- [`CONTRADICTION_AND_RISK_REPORT.md`](./CONTRADICTION_AND_RISK_REPORT.md) (`90` lines, `13,945` bytes)
+- [`INTEGRATION_AND_COVERAGE_REPORT.md`](./INTEGRATION_AND_COVERAGE_REPORT.md) (`122` lines, `21,197` bytes)
+- [`PHASE_2_COMPLETION_REPORT.md`](./PHASE_2_COMPLETION_REPORT.md) *(this report)*
 
 ### 3.3 Scratch Prototypes (Outside Repo & Package)
-Located strictly in `C:\Users\toppe\.gemini\antigravity\brain\bbf949ed-c006-4c2a-8e1f-a606a83b79b8\scratch\phase2_prototypes\`:
-- `security/`: [`probe_expat.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/probe_expat.py), [`probe_expat_deep.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/probe_expat_deep.py), [`sec_prototype.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/sec_prototype.py), [`test_sec_prototype.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/test_sec_prototype.py)
-- `tooling/`: [`proto_svg_audit.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_audit.py), [`proto_svg_preview_sanitize.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_preview_sanitize.py), [`proto_svg_stage.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_stage.py), [`run_tooling_prototypes.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/run_tooling_prototypes.py)
+Located strictly in `<local-scratch>/phase2_prototypes\`:
+- `security/`: `probe_expat.py`, `probe_expat_deep.py`, `sec_prototype.py`, `test_sec_prototype.py`
+- `tooling/`: `proto_svg_audit.py`, `proto_svg_preview_sanitize.py`, `proto_svg_stage.py`, `run_tooling_prototypes.py`
 
 ---
 
@@ -94,8 +94,8 @@ Additional architectural pillars (`TDR-10`–`TDR-12`): Phase A Pre-Render Secur
 - **Final Empirical Re-Runs (Coordinator Direct Verification after Last Doc & Prototype Edits, Python `3.14.10` / `expat_2.9.0`, `python -B`):**
   - `test_sec_prototype.py`: **`Ran 23 tests in 3.232s — OK`** (`exit=0`, `ANY_PYCACHE=0`).
   - `run_tooling_prototypes.py`: **`116/116 PASSED in 3487.67 ms`** (`exit=0`, `ANY_PYCACHE=0`).
-  - Independent Round-1 (`verify_sec_bypass.py`, `verify_tooling_bypass.py`) and Round-2 (`verify_stage_g_bypasses.py`) adversarial probes by `@reviewer`: **`0` bypasses remaining** *(print-only scratch probes in `@reviewer` scratch; formal asserting `unittest` conversion deferred to Phase 3 per [`PHASE_3_ENTRY_READINESS_CHECKLIST.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_3_ENTRY_READINESS_CHECKLIST.md))*.
-- **Invariant Audit & Evidence Scope:** `SPECIFICATION.md` SHA-256 unchanged (`2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`), `5` `E:\New\*.md` recovery originals cryptographically unchanged, `.git` = `False`, `iconography/` = `False`, `PLATFORMS.md` = `False`, `0` active retired v1.x vocabulary leaks. *(Pre-Phase-2 baselines for `docs/audit/*`, `E:\New\svgs\*`, and `Horizon/*`, as well as unarchived final runner logs and `TQ-08` raw `search_web` captures, are segregated as `REPORTED_NOT_INDEPENDENTLY_VERIFIED` in [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_FINAL_RECONCILIATION_REPORT.md).)*
+  - Independent Round-1 (`verify_sec_bypass.py`, `verify_tooling_bypass.py`) and Round-2 (`verify_stage_g_bypasses.py`) adversarial probes by `@reviewer`: **`0` bypasses remaining** *(print-only scratch probes in `@reviewer` scratch; formal asserting `unittest` conversion deferred to Phase 3 per [`PHASE_3_ENTRY_READINESS_CHECKLIST.md`](./PHASE_3_ENTRY_READINESS_CHECKLIST.md))*.
+- **Invariant Audit & Evidence Scope:** `SPECIFICATION.md` SHA-256 unchanged (`2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`), `5` `E:\New\*.md` recovery originals cryptographically unchanged, `.git` = `False`, `iconography/` = `False`, `PLATFORMS.md` = `False`, `0` active retired v1.x vocabulary leaks. *(Pre-Phase-2 baselines for `docs/audit/*`, `E:\New\svgs\*`, and `Horizon/*`, as well as unarchived final runner logs and `TQ-08` raw `search_web` captures, are segregated as `REPORTED_NOT_INDEPENDENTLY_VERIFIED` in [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](./PHASE_2_FINAL_RECONCILIATION_REPORT.md).)*
 
 ---
 
@@ -106,7 +106,7 @@ Additional architectural pillars (`TDR-10`–`TDR-12`): Phase A Pre-Render Secur
 2. **`ADV-03` / `RSK-02..05`:** All live platforms remain strictly `Not Tested` until Phase 3 builds `iconography/`, generates `dist/` bundles (verifying `<= 2,890` lines), runs live Golden Benchmarks (`BM-01`–`BM-12`), and verifies depth-1 ZIP subdirectory support across vendor uploaders.
 
 ### 6.2 Canonical Owner Decisions Needed Prior to Phase 3 Execution *(Reconciled `OD-P2-01`–`OD-P2-04`)*
-*(Reconciliation Note: Initial draft v1 of this section reused `OD-P2-01` for Git and `OD-P2-03` for `LICENSE.txt`. Reconciled to canonical IDs in [`PHASE_2_OWNER_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_OWNER_DECISION_REGISTER.md); see [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_FINAL_RECONCILIATION_REPORT.md) §2.)*
+*(Reconciliation Note: Initial draft v1 of this section reused `OD-P2-01` for Git and `OD-P2-03` for `LICENSE.txt`. Reconciled to canonical IDs in [`PHASE_2_OWNER_DECISION_REGISTER.md`](./PHASE_2_OWNER_DECISION_REGISTER.md); see [`PHASE_2_FINAL_RECONCILIATION_REPORT.md`](./PHASE_2_FINAL_RECONCILIATION_REPORT.md) §2.)*
 1. **`OD-P2-01` (`CONDITIONAL` — Lite-Bundle Fallback Strategy):** Mitigated at design stage (`~2,460` projected lines `<= 2,890` ceiling + 5-tier non-silent ladder); owner action needed ONLY if Phase 3 authoring breaches `2,890` lines or tight chat caps apply.
 2. **`OD-P2-02` (`PENDING_OWNER_DECISION` — Brownfield Benchmark Fixture Selection, `PRES-04`):** Approve which external/synthetic SVGs (`E:\New\svgs\`, bespoke `Horizon` assets w/ Storyset `syllabusService.ts` overlap disclosed vs pure synthetic cleanroom Option B2) enter `tests/fixtures/` after `PRES-04` scrubbing.
 3. **`OD-P2-03` (`PENDING_OWNER_DECISION` — Git Repository Initialization & Branch Policy):** Workspace has `.git = False`; approve whether to run `git init`, commit the Phase 1–2 baseline, and set `.gitignore` / branch policy before Phase 3 file creation.
@@ -116,7 +116,7 @@ Additional architectural pillars (`TDR-10`–`TDR-12`): Phase A Pre-Render Secur
 
 ## 7. Recommendation
 
-**RECOMMENDATION: APPROVE PHASE 2 FOR SIGN-OFF AND AUTHORIZE PHASE 3 IMPLEMENTATION** *(subject to owner resolution of `OD-P2-02`, `OD-P2-03`, and `OD-P2-04`, with conditional `OD-P2-01` acknowledged in [`PHASE_2_OWNER_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/validation/PHASE_2_OWNER_DECISION_REGISTER.md))*.
+**RECOMMENDATION: APPROVE PHASE 2 FOR SIGN-OFF AND AUTHORIZE PHASE 3 IMPLEMENTATION** *(subject to owner resolution of `OD-P2-02`, `OD-P2-03`, and `OD-P2-04`, with conditional `OD-P2-01` acknowledged in [`PHASE_2_OWNER_DECISION_REGISTER.md`](./PHASE_2_OWNER_DECISION_REGISTER.md))*.
 
 All 13 Definition-of-Done criteria and all 8 Architecture Quality Gates are verified satisfied with empirical evidence.
 
@@ -124,7 +124,7 @@ All 13 Definition-of-Done criteria and all 8 Architecture Quality Gates are veri
 
 ## 8. Phase 2.1 Product Alignment Addendum (`2026-12-17`)
 
-*(Preserves historical Phase 2 record above while incorporating owner-clarified general-purpose, local-first, open-source governance prior to Phase 3 entry; see [`PRODUCT_ARCHITECTURE_ALIGNMENT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/product-alignment/PRODUCT_ARCHITECTURE_ALIGNMENT.md) and [`PHASE_2_1_COMPLETION_REPORT.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/product-alignment/PHASE_2_1_COMPLETION_REPORT.md).)*
+*(Preserves historical Phase 2 record above while incorporating owner-clarified general-purpose, local-first, open-source governance prior to Phase 3 entry; see [`PRODUCT_ARCHITECTURE_ALIGNMENT.md`](../product-alignment/PRODUCT_ARCHITECTURE_ALIGNMENT.md) and [`PHASE_2_1_COMPLETION_REPORT.md`](../product-alignment/PHASE_2_1_COMPLETION_REPORT.md).)*
 
 1. **General-Purpose Identity & Zero Rewrite (`PROD-01`–`PROD-08`):** Confirmed ICONOGRAPHY's 3-layer architecture natively satisfies general-purpose public use, zero Horizon runtime/style dependencies, local-first execution without accounts or ICONOGRAPHY-hosted backends, and GitHub-free end-user installation (`0` Phase 1 requirements weakened; `SPECIFICATION.md` unchanged).
 2. **Developer vs. End-User Boundary & Network Honesty (`Gate 3`, `Gate 5`):** Scoped `.git` and GitHub (`OD-P2-03`) strictly to developer repository management and static release hosting, added explicit end-user UX isolation rules (`§4.G`), and distinguished offline skill execution from third-party host-platform cloud/chat data retention policies.

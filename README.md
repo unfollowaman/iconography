@@ -183,7 +183,7 @@ python3 -B tools/build_dist.py --check-only
 ## Key Documentation Index
 
 - **Frozen Specification:** [`SPECIFICATION.md`](./SPECIFICATION.md)
-- **System Architecture:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) & [`docs/architecture/`](./docs/architecture/)
+- **System Architecture & Docs Index:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) · [`docs/README.md`](./docs/README.md)
 - **Platform Matrix & Adapters:** [`PLATFORMS.md`](./PLATFORMS.md)
 - **Layer B Tooling & Contracts:** [`iconography/scripts/README.md`](./iconography/scripts/README.md)
 - **Release History:** [`CHANGELOG.md`](./CHANGELOG.md)

@@ -1,7 +1,7 @@
 # ICONOGRAPHY — Phase 2, Stage 0: Requirement Reconciliation Matrix
 
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified; 77 Requirements across 15 Families)  
-**Recovered Sources Audited:** [`ARCHITECTURE.md`](file:///E:/New/ARCHITECTURE.md), [`visual-analysis.md`](file:///E:/New/visual-analysis.md), [`svg-engineering.md`](file:///E:/New/svg-engineering.md), [`design-language.md`](file:///E:/New/design-language.md), [`quality-assurance.md`](file:///E:/New/quality-assurance.md) in `E:\New`  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified; 77 Requirements across 15 Families)  
+**Recovered Sources Audited:** `ARCHITECTURE.md`, `visual-analysis.md`, `svg-engineering.md`, `design-language.md`, `quality-assurance.md` in `E:\New`  
 **Owner Decisions Applied (from Stage 0 Interview Q1–Q3):** Canonical `SPECIFICATION.md` baseline; Stage 0 audit artifacts in `docs\audit\`; Layer A supporting files (`operations/optimize.md`, `operations/inspect-and-audit.md`) + `SUP-04` across Modes 1–4 + `typography.md` retained for `Profiles 2–3`; Layer B split into three optional Python stdlib scripts (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`).
 
 ---

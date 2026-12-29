@@ -1,6 +1,6 @@
 # ICONOGRAPHY — Phase 2, Stage 0: Proposed Architecture Outline
 
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
 **Status:** Stage 0 Architecture Outline (Pre-Drafting Plan; **Not** the final `ARCHITECTURE.md` and **No scripts or skill files implemented**)  
 **Ratified Stage 0 Decisions Incorporated:** `OD-S0-01` (`SPECIFICATION.md` canonical), `OD-S0-02` (Layer A supporting operations + `SUP-04` + `typography.md`), `OD-S0-03` (Layer B 3-script split: `svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`).
 
@@ -8,7 +8,7 @@
 
 ## 1. Proposed Repository Structure
 
-Retains the proven two-level separation from recovered [`E:\New\ARCHITECTURE.md`](file:///E:/New/ARCHITECTURE.md) §1.2–§3 (`AD-02`, `TREE-01..05`) so development documents, audit records, tests, fixtures, and build outputs never leak into user-installed skill folders, while expanding the package internals to satisfy Phase 1 v2.0 and `OD-S0-02`/`OD-S0-03` within strict one-level package depth (`TREE-04`).
+Retains the proven two-level separation from recovered `legacy/ARCHITECTURE.md` §1.2–§3 (`AD-02`, `TREE-01..05`) so development documents, audit records, tests, fixtures, and build outputs never leak into user-installed skill folders, while expanding the package internals to satisfy Phase 1 v2.0 and `OD-S0-02`/`OD-S0-03` within strict one-level package depth (`TREE-04`).
 
 ```
 <project-root>/                         # E:\Antigravity\Projects\Iconography\

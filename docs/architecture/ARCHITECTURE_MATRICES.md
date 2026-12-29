@@ -1,13 +1,13 @@
 # ICONOGRAPHY — Phase 2 Architecture Matrices
 
 **Role:** Consolidated Architecture Matrices (Deliverable C, §6.C)  
-**Authoritative Spec:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `77` Requirements) · **Master Architecture:** [`ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/ARCHITECTURE.md)
+**Authoritative Spec:** [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `77` Requirements) · **Master Architecture:** [`ARCHITECTURE.md`](../../ARCHITECTURE.md)
 
 ---
 
 ## Matrix 1: Complete 77-Requirement-to-Architecture Traceability (`Gate 1`)
 
-Every single requirement from [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) Section 20 has an unambiguous architectural home, implementation owner, dependency chain, verification method, and capability degradation rule (`77/77`).
+Every single requirement from [`SPECIFICATION.md`](../../SPECIFICATION.md) Section 20 has an unambiguous architectural home, implementation owner, dependency chain, verification method, and capability degradation rule (`77/77`).
 
 | Req ID | Canonical Architectural Home | Implementation Responsibility | Key Dependencies | Verification Approach (`§17.2`) | Capability Degradation Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -227,7 +227,7 @@ Every single requirement from [`SPECIFICATION.md`](file:///E:/Antigravity/Projec
 
 ## Matrix 10: Platform Compatibility Register (`TQ-08`, Verified `2026-12-15`)
 
-Per `PLAT-01` & `PLAT-02`, **zero platforms hold `Tested` status in Phase 2**; compatibility cannot be claimed until Phase 3+ executes Golden Benchmarks on each live target. Per `PROD-02`–`04` & `PROD-06`, **every install route requires zero GitHub authentication, zero `git` CLI binaries, and zero ICONOGRAPHY-hosted accounts/cloud**, while third-party host platforms govern their own LLM/cloud retention independently ([`LOCAL_FIRST_AND_PRIVACY_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/product-alignment/LOCAL_FIRST_AND_PRIVACY_ARCHITECTURE.md) §4).
+Per `PLAT-01` & `PLAT-02`, **zero platforms hold `Tested` status in Phase 2**; compatibility cannot be claimed until Phase 3+ executes Golden Benchmarks on each live target. Per `PROD-02`–`04` & `PROD-06`, **every install route requires zero GitHub authentication, zero `git` CLI binaries, and zero ICONOGRAPHY-hosted accounts/cloud**, while third-party host platforms govern their own LLM/cloud retention independently ([`LOCAL_FIRST_AND_PRIVACY_ARCHITECTURE.md`](./product-alignment/LOCAL_FIRST_AND_PRIVACY_ARCHITECTURE.md) §4).
 
 | Platform / Target | Form | Route / Install Location | Status (`2026-12-15`) | Live Official Limits & Gaps (`PORTABILITY_DISTRIBUTION_ARCHITECTURE.md` §2.2) |
 | :--- | :--- | :--- | :--- | :--- |

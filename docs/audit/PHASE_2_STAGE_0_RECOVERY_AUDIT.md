@@ -1,21 +1,21 @@
 # ICONOGRAPHY — Phase 2, Stage 0: Recovery & Architecture Reconciliation Audit
 
 **Audit Stage:** Phase 2, Stage 0 (Audit & Planning Only — Zero Architecture Implementation Performed)  
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) — Version 2.0 (`OD-01`–`OD-07` Ratified)  
 **Audit Date:** 2026-12-14  
 **Deliverables Suite:**
-- Deliverable A (this report): [`PHASE_2_STAGE_0_RECOVERY_AUDIT.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_STAGE_0_RECOVERY_AUDIT.md)
-- Deliverable B: [`PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md)
-- Deliverable C: [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md)
-- Deliverable D: [`PHASE_2_PROPOSED_ARCHITECTURE_OUTLINE.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_PROPOSED_ARCHITECTURE_OUTLINE.md)
-- Deliverable E: [`PHASE_2_SOURCE_INVENTORY.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_SOURCE_INVENTORY.md)
+- Deliverable A (this report): [`PHASE_2_STAGE_0_RECOVERY_AUDIT.md`](./PHASE_2_STAGE_0_RECOVERY_AUDIT.md)
+- Deliverable B: [`PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md`](./PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md)
+- Deliverable C: [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](./PHASE_2_CONFLICT_AND_DECISION_REGISTER.md)
+- Deliverable D: [`PHASE_2_PROPOSED_ARCHITECTURE_OUTLINE.md`](./PHASE_2_PROPOSED_ARCHITECTURE_OUTLINE.md)
+- Deliverable E: [`PHASE_2_SOURCE_INVENTORY.md`](./PHASE_2_SOURCE_INVENTORY.md)
 
 ---
 
 ## 1. Executive Findings
 
-1. **Authoritative Baseline Verified:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) in the workspace root (`158,636` bytes, `962` lines, SHA-256 `2D619AC6C31F...`) is the complete, owner-ratified **Phase 1 Version 2.0** specification (`OD-01`–`OD-07` Ratified, `77` requirements across `15` families, `3` Asset Profiles, `6` capability axes, `4` quality layers, `5` outcome states, `7` claim categories, `4` autonomy tiers, `12` golden benchmark categories). No file named `SPECIFICATION(1).md` exists on disk; the v2.0 artifact already holds the canonical `SPECIFICATION.md` path (`OD-S0-01`).
-2. **All Five Recovered Documents Are High-Value v1.x Artifacts:** [`E:\New\ARCHITECTURE.md`](file:///E:/New/ARCHITECTURE.md), [`E:\New\visual-analysis.md`](file:///E:/New/visual-analysis.md), [`E:\New\svg-engineering.md`](file:///E:/New/svg-engineering.md), [`E:\New\design-language.md`](file:///E:/New/design-language.md), and [`E:\New\quality-assurance.md`](file:///E:/New/quality-assurance.md) were authored against an older v1.x specification (`SIM-*`, `ED-*`, `SVG-01..26`, `VER-01..07`, `CAP-*`, `MODE-01..06`, `L1–L5`). Despite outdated requirement IDs and 24 specific conflicts, they contain deeply mature SVG engineering, observation taxonomy, interval-overlap style math, and evidence-boundary logic that **must be preserved** rather than discarded.
+1. **Authoritative Baseline Verified:** [`SPECIFICATION.md`](../../SPECIFICATION.md) in the workspace root (`158,636` bytes, `962` lines, SHA-256 `2D619AC6C31F...`) is the complete, owner-ratified **Phase 1 Version 2.0** specification (`OD-01`–`OD-07` Ratified, `77` requirements across `15` families, `3` Asset Profiles, `6` capability axes, `4` quality layers, `5` outcome states, `7` claim categories, `4` autonomy tiers, `12` golden benchmark categories). No file named `SPECIFICATION(1).md` exists on disk; the v2.0 artifact already holds the canonical `SPECIFICATION.md` path (`OD-S0-01`).
+2. **All Five Recovered Documents Are High-Value v1.x Artifacts:** `legacy/ARCHITECTURE.md`, `legacy/visual-analysis.md`, `legacy/svg-engineering.md`, `legacy/design-language.md`, and `legacy/quality-assurance.md` were authored against an older v1.x specification (`SIM-*`, `ED-*`, `SVG-01..26`, `VER-01..07`, `CAP-*`, `MODE-01..06`, `L1–L5`). Despite outdated requirement IDs and 24 specific conflicts, they contain deeply mature SVG engineering, observation taxonomy, interval-overlap style math, and evidence-boundary logic that **must be preserved** rather than discarded.
 3. **Critical Blocking Conflicts Discovered:**
    - **Security & Ingestion Conflicts:** `ARCHITECTURE.md` `TOOL-03` accepts plain `<!DOCTYPE>` headers (violating `SAFE-01` fail-closed `DTD_FORBIDDEN`); both `ARCHITECTURE.md` §9.2 and `quality-assurance.md` §9 run rendering *before* XML/security parsing (exposing renderers/DOM previews to XXE/DoS/XSS); `svg-engineering.md` §2.3 recommends `<![CDATA[...]]>` inside `<style>` (prohibited in new outputs by `SAFE-04`); `svg-engineering.md` §10.4 allows `data:` raster `<image>` with reason (prohibited in new outputs by `SAFE-04`/`SAFE-06`) and bans relative links (`OD-07` preserves validated workspace sprites).
    - **Mode & Capability Conflicts:** `ARCHITECTURE.md` line 469 references a phantom `MODE-06`, `design-language.md` cites `MODE-05` for compound requests (`SUP-03`), `OPT-*` optimization sits inside `Mode 5` `debug-and-repair.md` (`OD-01`/`MODE-05` forbids silent optimization), `SUP-02` (`Inspect & Audit`) and `SUP-04` (brownfield/tokens in Modes 1–2) lack architectural homes, and `L1–L5` + `QA-02` (`D-04`) conflict with Phase 1 v2.0's 4 Quality Layers + 5 Outcome States + `Asset Audit Verdict` + 7 Claim Categories + `RPT-05` UX reporting.
@@ -27,7 +27,7 @@
 
 ## 2. Source Inventory Summary
 
-Full byte sizes, exact line counts, modification timestamps, and SHA-256 digests are recorded in [`PHASE_2_SOURCE_INVENTORY.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_SOURCE_INVENTORY.md).
+Full byte sizes, exact line counts, modification timestamps, and SHA-256 digests are recorded in [`PHASE_2_SOURCE_INVENTORY.md`](./PHASE_2_SOURCE_INVENTORY.md).
 
 - **Authoritative Spec:** `E:\Antigravity\Projects\Iconography\SPECIFICATION.md` (`158,636` bytes, `962` lines, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`).
 - **Recovered Originals (`E:\New`, untouched):**
@@ -53,7 +53,7 @@ Full byte sizes, exact line counts, modification timestamps, and SHA-256 digests
 
 ## 4. Existing Workspace Inventory
 
-Prior to Stage 0 deliverable creation, `E:\Antigravity\Projects\Iconography` contained **exclusively** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (no `.git` directory, no `iconography/` package, no root docs, no `tests/`, no `dist/`). External Horizon SVG assets matching `ARCHITECTURE.md` §8.3 were observed in `E:\New\svgs\` (6 subject SVGs, 25–42 KB) and `E:\Antigravity\Projects\Horizon\public\assets\SVG Illustrations\` (34 SVGs, ~0.3–1 KB), left completely untouched outside the workspace.
+Prior to Stage 0 deliverable creation, `E:\Antigravity\Projects\Iconography` contained **exclusively** [`SPECIFICATION.md`](../../SPECIFICATION.md) (no `.git` directory, no `iconography/` package, no root docs, no `tests/`, no `dist/`). External Horizon SVG assets matching `ARCHITECTURE.md` §8.3 were observed in `E:\New\svgs\` (6 subject SVGs, 25–42 KB) and `E:\Antigravity\Projects\Horizon\public\assets\SVG Illustrations\` (34 SVGs, ~0.3–1 KB), left completely untouched outside the workspace.
 
 ---
 
@@ -123,7 +123,7 @@ Every high-value engineering pattern from `E:\New` is mapped below to its single
 
 ## 8. Conflicts Discovered Summary
 
-Detailed evidence for all **24 confirmed conflicts (`CF-01`–`CF-24`)** is logged in [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) and traced per requirement in [`PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md`](file:///E:/Antigravity/Projects/Iconography/docs/audit/PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md). Highlights:
+Detailed evidence for all **24 confirmed conflicts (`CF-01`–`CF-24`)** is logged in [`PHASE_2_CONFLICT_AND_DECISION_REGISTER.md`](./PHASE_2_CONFLICT_AND_DECISION_REGISTER.md) and traced per requirement in [`PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md`](./PHASE_2_REQUIREMENT_RECONCILIATION_MATRIX.md). Highlights:
 - **9 Blocking Architecture/Security Conflicts:** `CF-01` (`MODE-06` phantom), `CF-02` (`MODE-02/05` ID collisions), `CF-03` (`Optimize` inside `Mode 5`), `CF-05` (`TOOL-03` plain `<!DOCTYPE>` acceptance vs `SAFE-01`), `CF-06` (render-before-validate pipeline inversion), `CF-07` (`CDATA` inside `<style>` vs `SAFE-04`), `CF-09` (`data:` raster allowance vs `SAFE-04`/`SAFE-06`), `CF-19` (`L1–L5`/`QA-02` vs Outcome States/Claims), and `CF-22` (`DL-33` item-independent failure vs `ERR-03` `atomic-all`) — alongside 14 `Major` conflicts (`CF-04`, `CF-08`, `CF-10`–`CF-18`, `CF-20`, `CF-21`, `CF-23`) and 1 resolved `Minor` filename discrepancy (`CF-24`).
 - **3 Ratified Stage 0 Owner Decisions (`OD-S0-01..03`):** Canonical `SPECIFICATION.md` + `docs\audit\`, Layer A `operations/` + `SUP-04` + `typography.md`, and Layer B 3-script split (`svg_audit.py`, `svg_preview_sanitize.py`, `svg_stage.py`).
 

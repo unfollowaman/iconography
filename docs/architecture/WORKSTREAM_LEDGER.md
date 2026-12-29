@@ -4,14 +4,14 @@
 **Authoritative Spec:** `E:\Antigravity\Projects\Iconography\SPECIFICATION.md` (v2.0, `OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
 **Audit Baseline:** `E:\Antigravity\Projects\Iconography\docs\audit\PHASE_2_*.md`  
 **Recovered Sources (Read-Only):** `E:\New\{ARCHITECTURE,visual-analysis,svg-engineering,design-language,quality-assurance}.md`  
-**Prototype Scratch Dir (Outside Repo & Package):** `C:\Users\toppe\.gemini\antigravity\brain\bbf949ed-c006-4c2a-8e1f-a606a83b79b8\scratch\phase2_prototypes\`
+**Prototype Scratch Dir (Outside Repo & Package):** `<local-scratch>/phase2_prototypes\`
 
 ---
 
 ## 1. Shared Architecture Contract (Frozen Baseline for All Agents)
 
 1. **Immutable Files:** Never modify `SPECIFICATION.md`, anything in `E:\New\`, `docs\audit\*`, existing prototype `.py` files, or external `Horizon` assets. Do **not** initialize `.git` (`OD-P2-03`). Do **not** implement final `iconography/` files (Phase 3+). Do **not** pre-decide `OD-P2-02`, `OD-P2-03`, or `OD-P2-04`.
-2. **One Writer Per File:** Agents write ONLY to their explicitly assigned file(s) below. Two agents never edit the same file. Prototype Python code/tests stay strictly in `C:\Users\toppe\.gemini\antigravity\brain\bbf949ed-c006-4c2a-8e1f-a606a83b79b8\scratch\phase2_prototypes\`.
+2. **One Writer Per File:** Agents write ONLY to their explicitly assigned file(s) below. Two agents never edit the same file. Prototype Python code/tests stay strictly in `<local-scratch>/phase2_prototypes\`.
 3. **Target Package Topology (`OD-S0-02` + `OD-S0-03` + `PROD-05/07`):**
    - Root (dev/audit/test/dist — Developer Repo Only): `SPECIFICATION.md`, `ARCHITECTURE.md`, `PLATFORMS.md`, `README.md`, `CHANGELOG.md`, `LICENSE` *(pending `OD-P2-04`)*, `docs/{audit,architecture}/` *(incl. `product-alignment/`)*, `tests/{fixtures,cases}/` *(synthetic cleanroom default per `PROD-08`/`OD-P2-02`)*, `dist/`
    - Distributable `iconography/` (`17` files, or `18` if conditional `LICENSE.txt` approved under `OD-P2-04`; max depth 1):

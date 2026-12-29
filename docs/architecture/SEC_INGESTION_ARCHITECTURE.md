@@ -1,10 +1,10 @@
 # ICONOGRAPHY — Security & Ingestion Architecture (`SAFE-01`–`SAFE-07`, `INP-01`, `OD-07`)
 
 **Workstream:** Phase 2 Agent 1 — Security Architecture Engineer  
-**Authoritative Spec:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md)  
+**Authoritative Spec:** [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md)  
 **Stage 0 Audit Traceability:** `CF-05`, `CF-06`, `CF-07`, `CF-08`, `CF-09`, `CF-10`, `OD-S0-03`, `TQ-01`, `TQ-02`, `TQ-09`  
-**Empirical Prototype Suite (Python 3.14.10 / Expat 2.9.0):** [`sec_prototype.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/sec_prototype.py) · [`test_sec_prototype.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/test_sec_prototype.py) (`23/23` tests passed in `2.411s` under `python -B`, `pycache_exists=False`)  
+**Empirical Prototype Suite (Python 3.14.10 / Expat 2.9.0):** `sec_prototype.py` · `test_sec_prototype.py` (`23/23` tests passed in `2.411s` under `python -B`, `pycache_exists=False`)  
 **Aligned Peer Contracts:** `@tooling` (`EXECUTION_TOOLING_ARCHITECTURE.md`, `#22`, `#25`, `#35`, `#41`, `#49`), `@qa-arch` (`QA_VERIFICATION_ARCHITECTURE.md`, `#21`, `#25`, `#30`, `#47`), `@svg-eng` (`#13`, `#23`, `#44`), `@core-arch` (`#45`), `@portability` (`#24`, `#46`), Coordinator Stage G / G.2 (`#41`, `#43`, `#53`, `#54`)
 
 ---
@@ -150,7 +150,7 @@ Phase 6: Post-Final-Artifact Currency, Diff & Capability-Scoped Delivery (VER-01
 
 ### 4.1 Why Python Stdlib `xml.etree.ElementTree` Alone Fails `SAFE-01` and `SAFE-02` (`TQ-01`)
 
-Empirical testing on **Python 3.14.10 (`expat_2.9.0`)** proved that naive `xml.etree.ElementTree.fromstring()` violates both `SAFE-01` and `SAFE-02` (`test_14_stdlib_elementtree_negative_baseline_vs_hardened_expat`, [`probe_expat.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/probe_expat.py)):
+Empirical testing on **Python 3.14.10 (`expat_2.9.0`)** proved that naive `xml.etree.ElementTree.fromstring()` violates both `SAFE-01` and `SAFE-02` (`test_14_stdlib_elementtree_negative_baseline_vs_hardened_expat`, `probe_expat.py`):
 
 1. **Silently Accepts `<!DOCTYPE>`:** `ElementTree.fromstring()` accepted a plain `<!DOCTYPE svg PUBLIC ...>` declaration with zero error (`SAFE-01` violation; `CF-05` regression).
 2. **Silently Expands Sub-Threshold Billion Laughs:** `ElementTree.fromstring()` silently expanded a 5-level `10^5` Billion Laughs payload (`<!ENTITY l6 ...>`) to **300,000 characters** (`len("".join(et_root.itertext())) == 300_000`) because Expat's built-in Billion Laughs activation threshold is multi-megabyte by default.
@@ -329,7 +329,7 @@ All error codes, CLI flags, exit codes, and JSON fields below conform strictly t
 
 ## 9. Adversarial Test Scenarios & Empirical Prototype Results (`TQ-01`, `TQ-02`, `TQ-09`)
 
-All **23** adversarial test groups below (`15` baseline tests + `8` Stage G `@reviewer` PoC & Stage G.2 `CR-07`/`SEC-REV-10` regression suites) were implemented and executed live on **Python 3.14.10** (`expat_2.9.0`, Windows 64-bit) via `python -B -m unittest discover -s ... -p "test_sec_prototype.py" -v` in [`test_sec_prototype.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/security/test_sec_prototype.py), passing **23/23** (`Ran 23 tests in 2.411s — OK`, `pycache_exists=False`) and directly covering Golden Benchmark Category 11 (`SPECIFICATION.md` §17.2):
+All **23** adversarial test groups below (`15` baseline tests + `8` Stage G `@reviewer` PoC & Stage G.2 `CR-07`/`SEC-REV-10` regression suites) were implemented and executed live on **Python 3.14.10** (`expat_2.9.0`, Windows 64-bit) via `python -B -m unittest discover -s ... -p "test_sec_prototype.py" -v` in `test_sec_prototype.py`, passing **23/23** (`Ran 23 tests in 2.411s — OK`, `pycache_exists=False`) and directly covering Golden Benchmark Category 11 (`SPECIFICATION.md` §17.2):
 
 | Test ID | Benchmark Category 11 / Stage E PoC Vector | Observed Prototype Result (Python 3.14.10 `-B`) |
 | :--- | :--- | :--- |

@@ -1,10 +1,10 @@
 # ICONOGRAPHY — Phase 2 Execution and Tooling Architecture (Layer B)
 
 **Status:** Phase 2 Specialist Architecture Specification (`OD-S0-03` Layer B Contract)  
-**Authoritative Baseline:** [`SPECIFICATION.md`](file:///E:/Antigravity/Projects/Iconography/SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
-**Shared Contract:** [`WORKSTREAM_LEDGER.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/WORKSTREAM_LEDGER.md)  
-**Peer Alignments:** [`SEC_INGESTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SEC_INGESTION_ARCHITECTURE.md), [`QA_VERIFICATION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/QA_VERIFICATION_ARCHITECTURE.md), [`SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md), [`CORE_LAYER_A_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/CORE_LAYER_A_ARCHITECTURE.md), [`PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](file:///E:/Antigravity/Projects/Iconography/docs/architecture/PORTABILITY_DISTRIBUTION_ARCHITECTURE.md)  
-**Prototype Verification Evidence:** [`run_tooling_prototypes.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/run_tooling_prototypes.py) (`116/116` passing in `3997.66 ms` on Python `3.14.10` / `expat_2.9.0`, `pycache_exists=False`)
+**Authoritative Baseline:** [`SPECIFICATION.md`](../../SPECIFICATION.md) (v2.0, `OD-01`–`OD-07` Ratified, SHA-256 `2D619AC6C31F1ED892B547FF84A8A87DE8C2B37041AA83CAB770335791D4E359`)  
+**Shared Contract:** [`WORKSTREAM_LEDGER.md`](./WORKSTREAM_LEDGER.md)  
+**Peer Alignments:** [`SEC_INGESTION_ARCHITECTURE.md`](./SEC_INGESTION_ARCHITECTURE.md), [`QA_VERIFICATION_ARCHITECTURE.md`](./QA_VERIFICATION_ARCHITECTURE.md), [`SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md`](./SVG_ENGINEERING_COMPATIBILITY_ARCHITECTURE.md), [`CORE_LAYER_A_ARCHITECTURE.md`](./CORE_LAYER_A_ARCHITECTURE.md), [`PORTABILITY_DISTRIBUTION_ARCHITECTURE.md`](./PORTABILITY_DISTRIBUTION_ARCHITECTURE.md)  
+**Prototype Verification Evidence:** `run_tooling_prototypes.py` (`116/116` passing in `3997.66 ms` on Python `3.14.10` / `expat_2.9.0`, `pycache_exists=False`)
 
 ---
 
@@ -337,12 +337,12 @@ Per `SPECIFICATION.md` §17.1 #4, every numeric ceiling is calibrated identicall
 
 ### 8.1 Prototype Harness Inventory (Isolated Scratch)
 
-Four isolated Python `3.14.10` (`expat_2.9.0`) prototype files were authored and executed in `C:\Users\toppe\.gemini\antigravity\brain\bbf949ed-c006-4c2a-8e1f-a606a83b79b8\scratch\phase2_prototypes\tooling\` (mirroring the strict 3-script production topology with zero 4th runtime module and zero `__pycache__` artifacts):
+Four isolated Python `3.14.10` (`expat_2.9.0`) prototype files were authored and executed in `<local-scratch>/phase2_prototypes\tooling\` (mirroring the strict 3-script production topology with zero 4th runtime module and zero `__pycache__` artifacts):
 
-1. [`proto_svg_audit.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_audit.py) — Implements `INP-01`, `SAFE-01..02`, `SAFE-04..07`, `OD-07` unified cross-file DAG, CSS comment/escape + decoded raster checks, unit/filter/`NaN` bounds, SMIL security vs. benign `PRES-01`, `MAX_BATCH_TOTAL_BYTES`, `--baseline auto`/`--max-bytes`/`--timeout-ms`, key-aligned `diff` (`text_nodes` + `comments`), `outline`, and `batch-check`.
-2. [`proto_svg_preview_sanitize.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_preview_sanitize.py) — Implements OS temp isolation, `PATH_VIOLATION` workspace-overlap vs. `PREVIEW_BLOCKED_UNSAFE` non-temp rejection, `--stdin`, CSS/escape/`cursor` stripping, `xmlns:xlink` promotion, pre-sanitize security gate, mandatory self-reaudit, and `cleanup` (`removed_dir`).
-3. [`proto_svg_stage.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/proto_svg_stage.py) — Implements `^[A-Za-z0-9_-]{1,64}$` `item_id` + fail-closed receipt verification, `stage-validate`, `commit` (`atomic-all` vs. `commit-valid-with-ledger`, mandatory non-empty `--authorized-overwrite-targets`, same-dir `os.replace()`, TOCTOU CAS, simulated mid-commit `OSError` rollback), and sentinel-gated `cleanup-stage` (`removed_dir`).
-4. [`run_tooling_prototypes.py`](file:///C:/Users/toppe/.gemini/antigravity/brain/bbf949ed-c006-4c2a-8e1f-a606a83b79b8/scratch/phase2_prototypes/tooling/run_tooling_prototypes.py) — End-to-end `116`-test automated runner exercising library APIs, CLI subprocesses (`-B`), Windows NTFS directory junctions, `E:\New\svgs\english-svg.svg` auditing, and all Stage G / G.2 adversarial PoC regressions.
+1. `proto_svg_audit.py` — Implements `INP-01`, `SAFE-01..02`, `SAFE-04..07`, `OD-07` unified cross-file DAG, CSS comment/escape + decoded raster checks, unit/filter/`NaN` bounds, SMIL security vs. benign `PRES-01`, `MAX_BATCH_TOTAL_BYTES`, `--baseline auto`/`--max-bytes`/`--timeout-ms`, key-aligned `diff` (`text_nodes` + `comments`), `outline`, and `batch-check`.
+2. `proto_svg_preview_sanitize.py` — Implements OS temp isolation, `PATH_VIOLATION` workspace-overlap vs. `PREVIEW_BLOCKED_UNSAFE` non-temp rejection, `--stdin`, CSS/escape/`cursor` stripping, `xmlns:xlink` promotion, pre-sanitize security gate, mandatory self-reaudit, and `cleanup` (`removed_dir`).
+3. `proto_svg_stage.py` — Implements `^[A-Za-z0-9_-]{1,64}$` `item_id` + fail-closed receipt verification, `stage-validate`, `commit` (`atomic-all` vs. `commit-valid-with-ledger`, mandatory non-empty `--authorized-overwrite-targets`, same-dir `os.replace()`, TOCTOU CAS, simulated mid-commit `OSError` rollback), and sentinel-gated `cleanup-stage` (`removed_dir`).
+4. `run_tooling_prototypes.py` — End-to-end `116`-test automated runner exercising library APIs, CLI subprocesses (`-B`), Windows NTFS directory junctions, `E:\New\svgs\english-svg.svg` auditing, and all Stage G / G.2 adversarial PoC regressions.
 
 ### 8.2 Exact Prototype Execution Results (`116/116 PASSED` in `3997.66 ms`)
 
