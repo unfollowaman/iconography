@@ -8,13 +8,13 @@
 ## 1. Decisions Requiring Explicit Owner Input (`Gate 6`)
 
 ### 1.1 Approve `v2.0.0` Release Candidate & Publication Posture
-- **Context:** Proposed version `v2.0.0` builds cleanly (`dist/iconography.zip` `130,433` B / `cefe75fb61...`, `dist/iconography-lite.md` `109,182` B / `0316696ad8...`) and passes all `65/65` offline runnable unittests, Layer A checks, clean-install tests, and offline `BM-03..12` checks (`3` full + `25` partial offline + `17` blocked/static = `45` subcases).
+- **Context:** Proposed version `v2.0.0` builds cleanly (`dist/iconography.zip` `144,391` B / `e541e09ea2...`, `dist/iconography-lite.md` `109,182` B / `0316696ad8...`) and passes all `74/74` offline runnable unittests (`88` collected, `0` fail), deep static engineering (`ENG-04..16`, `VIS-03`) & native `appuser` `EACCES` rollback, Layer A checks, clean-install tests, and `--run-offline-checks` (`28 pass, 0 fail, 17 blocked` across `45` subcases).
 - **Decision Required:** Confirm whether to:
   - **Option A (Full Release Gate):** Complete the targeted external checks in Section 2 first, promote verified platform rows in `PLATFORMS.md` from `Not Tested` -> `Tested`, and then publish **`v2.0.0`**; or
   - **Option B (Pre-Release / Beta Tag):** Publish **`v2.0.0-rc.1`** now via GitHub Releases UI explicitly disclosing untested external targets (`Windows`, `macOS`, live renderers, live LLM hosts, vendor uploads).
 
-### 1.2 Completed Owner Authorization — `iconography/scripts/README.md` (`L54` & `L211`)
-- **Status:** **`COMPLETED`** — Owner authorization was granted and applied exclusively to Line 54 (`INCONCLUSIVE` -> `COMPLETED_PARTIAL`) and Line 211 (`59` -> `69` tests: `65` passed, `4` skipped, `0` failed), yielding `19,043` B / `SHA-256: ebe853f7c2f5f0aacd370c3c2e104325d8fde92c8dfa3131a88fbf82570f2d12`, and `dist/` bundles were rebuilt cleanly. No further action required.
+### 1.2 Layer B Engineering & Documentation Updates (`COMPLETED`)
+- **Status:** **`COMPLETED`** — Applied deep `ENG-04..16`/`VIS-03` static engineering upgrades in `svg_audit.py` (`98f96ebe...`), profile-agnostic `--profile p3 --baseline modern` preview re-audit in `svg_preview_sanitize.py` (`d1c5238c...`), and updated documentation in `iconography/scripts/README.md` (`19,724` B, `fdcd6cdb...`). Rebuilt `dist/` bundles cleanly with `0` failures across all `88` tests.
 
 ### 1.3 Optional Benchmark Calibration Decisions (`BM-11f` & Secondary Cutoffs)
 - **Context:**
@@ -47,16 +47,16 @@ Complete self-contained preparation packages (`Workstreams 1–5`) are now organ
 Because `.git/` and remote GitHub credentials are unavailable in this container (and `.gitignore` intentionally excludes generated `dist/` bundles from tracked source), handle repository sync and Release publication via your GitHub web/app workflow **after Gate 6 sign-off**:
 
 1. **Sync Source Changes to `main`:**
-   - Ensure tracked source includes all current repository files while keeping `dist/` ignored per `.gitignore` and keeping `SPECIFICATION.md` (`2d619ac6...`) and the 4 remaining untouched Phase 3A files unchanged (`iconography/scripts/README.md` holds only the owner-approved L54 & L211 update, `ebe853f7...`).
+   - Ensure tracked source includes all current repository files while keeping `dist/` ignored per `.gitignore` and keeping frozen `SPECIFICATION.md` (`2d619ac6...`), `svg_stage.py` (`b26d38d6...`), and all `test_svg_*.py` protected baseline suites unchanged (`svg_audit.py` `98f96ebe...`, `svg_preview_sanitize.py` `d1c5238c...`, `iconography/scripts/README.md` `fdcd6cdb...`).
    - Verify no `__pycache__/`, `*.pyc`, `.DS_Store`, or temporary artifacts enter tracked history.
 2. **Create Release via GitHub Releases Web UI:**
    - Navigate to `https://github.com/unfollowaman/iconography/releases/new`.
    - Select or create tag **`v2.0.0`** targeting `main` (or `v2.0.0-rc.1` if choosing Option B pre-release).
    - Paste the release notes from [`ICONOGRAPHY_RELEASE_MANIFEST.md`](./ICONOGRAPHY_RELEASE_MANIFEST.md) §6 (updating the limitation/platform section if external checks were completed).
    - Attach the **4 verified release assets** from `dist/`:
-     1. `iconography.zip` (`130,433` B, SHA-256 `cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4`)
+     1. `iconography.zip` (`144,391` B, SHA-256 `e541e09ea297099759e10bd15017d9b419765649249c2559e1d92edbe107627c`)
      2. `iconography-lite.md` (`109,182` B, SHA-256 `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275`)
-     3. `CHECKSUMS.sha256` (`168` B, SHA-256 `91de47c1ce52f9453490d1d01646176a48fe7db77473418b181bb7368b1fb092`)
-     4. `BUILD_MANIFEST.json` (`2,597` B, SHA-256 `1f8a787fdf2478f23c72fd5fadd8b998d0ca362cd12932d9ada9375272b5204c`)
+     3. `CHECKSUMS.sha256` (`168` B, SHA-256 `e568470226e0ac7f89e0d4ac0f2c2da8a4d931f06808292e35ae331b8558a406`)
+     4. `BUILD_MANIFEST.json` (`2,597` B, SHA-256 `fe358cf11ccfc1a672e28fec8f239ba848864c9b37164814078143e4e86d3841`)
 3. **Post-Publication Gate 7 Check:**
    - Download the published `iconography.zip` and `iconography-lite.md` from the live GitHub Release page, confirm their SHA-256 checksums match `CHECKSUMS.sha256`, and verify extraction installs cleanly without cloning the repository.

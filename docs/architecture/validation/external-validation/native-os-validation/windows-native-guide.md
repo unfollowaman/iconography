@@ -46,7 +46,7 @@ Get-FileHash "$env:TEMP\win_dist_out\iconography.zip", "$env:TEMP\win_dist_out\i
 ## 4. Expected Outputs
 - **Unit suite:** Zero `FAIL` / zero `ERROR`. All `6` Windows-targeted tests pass (`2` baseline + `4` native-OS validation); only the `6` macOS-targeted tests (`2` baseline + `4` native-OS) report `skipped`.
 - **SHA-256 parity (`tools/build_dist.py`):**
-  - `iconography.zip` SHA-256 = `cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4` (`130,433` bytes)
+  - `iconography.zip` SHA-256 = `e541e09ea297099759e10bd15017d9b419765649249c2559e1d92edbe107627c` (`144,391` bytes)
   - `iconography-lite.md` SHA-256 = `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275` (`109,182` bytes)
 
 ## 5. Failure Interpretation

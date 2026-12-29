@@ -44,7 +44,7 @@ print({
 | Exit Code | Meaning | Typical Trigger |
 |---|---|---|
 | `0` | OK / Advisory-only | `CLEAN` audit (`NO_DEFECTS_FOUND`), benign preserved SMIL or `LEGACY_BENIGN_CDATA` in `edit\|repair\|audit\|optimize`, clean sanitize/stage/commit/cleanup |
-| `2` | Findings / Hazards / Failed Verification | Structural defects, `XML_SYNTAX_ERROR`, `SAFE-05` active hazards (including hostile SMIL/CSS/`xml:base`), `<image>`/`data:`/CDATA in `create\|vary\|batch`, out-of-scope `diff` mutations, zero-item `commit-valid-with-ledger` defect halt |
+| `2` | Findings / Hazards / Failed Verification | `Blocking` or `Major` structural/engineering defects (`ENG-04..16`, `VIS-03`), `XML_SYNTAX_ERROR`, `SAFE-05` active hazards (including hostile SMIL/CSS/`xml:base`), `<image>`/`data:`/CDATA in `create\|vary\|batch`, out-of-scope `diff` mutations, zero-item `commit-valid-with-ledger` defect halt |
 | `3` | Blocked Precondition (`BLOCKED_PRECONDITION`) | `DTD_FORBIDDEN`, `TYPE_MISMATCH`, `RESOURCE_LIMIT_EXCEEDED`, `CIRCULAR_REFERENCE`, `PATH_VIOLATION`, `HASH_MISMATCH`, `AUTHORIZATION_REQUIRED`, `PREVIEW_BLOCKED_UNSAFE`, `atomic-all` preflight halt |
 | `4` | Completed Partial (`COMPLETED_PARTIAL`) | `svg_stage.py commit --policy commit-valid-with-ledger --confirm-partial-commit` committed `>= 1` valid item alongside skipped/failed items |
 | `5` | I/O Commit Aborted (`FAILED_VERIFICATION`) | Filesystem write/cleanup `OSError`/`PermissionError` during `svg_stage.py` (`stage-validate`, `commit` mid-commit/ledger write, `cleanup-stage`) or `svg_preview_sanitize.py` (`sanitize-preview`, `cleanup`), triggering compensating rollback on commit (`IO_COMMIT_ABORTED` or `IO_ROLLBACK_FAILED`) |
@@ -97,7 +97,7 @@ Key JSON envelope fields (`check` / multi-file):
 
 Produces an isolated, unique per-invocation sanitized copy (`<slug>.<pid>-<hex6>.sanitized-preview.svg`, prefixing `svg-` when the derived stem matches a Windows reserved device name) strictly inside a dedicated OS temp subdirectory (never overlapping `--workspace-root`, never mutating the source SVG, and never clobbering or deleting pre-existing files on failure) alongside a directory-bound `.iconography_preview_sentinel.json` (`schema_version`, `tool`, `ephemeral_out_dir`, digests) validated before `cleanup`.
 
-Strips `<script>`, `<foreignObject>`, active elements, event handlers, SMIL elements (including `<discard>`), comments, PIs, CDATA wrappers, external/workspace sprite refs, CSS comments/escapes/`@import`/`@namespace`/`@font-face`/`cursor`/external or unclosed `url()`/malformed unclosed rules (while preserving `>` combinators and quoted braces such as `content: "}"`), deduplicates `href`+`xlink:href`, preserves logical mixed-content node order (`<text>A<tspan>B</tspan>C</text>`), preserves verified benign `data:image/{png,jpeg,webp}` rasters, structurally promotes `xmlns:xlink="http://www.w3.org/1999/xlink"`, writes to disk only after strict `mode="audit"` re-audit passes `CLEAN`, and wraps pre-sanitize or re-audit blocks into `PREVIEW_BLOCKED_UNSAFE` (`exit=3`) with `cause_code`.
+Strips `<script>`, `<foreignObject>`, active elements, event handlers, SMIL elements (including `<discard>`), comments, PIs, CDATA wrappers, external/workspace sprite refs, CSS comments/escapes/`@import`/`@namespace`/`@font-face`/`cursor`/external or unclosed `url()`/malformed unclosed rules (while preserving `>` combinators and quoted braces such as `content: "}"`), deduplicates `href`+`xlink:href`, preserves logical mixed-content node order (`<text>A<tspan>B</tspan>C</text>`), preserves verified benign `data:image/{png,jpeg,webp}` rasters, structurally promotes `xmlns:xlink="http://www.w3.org/1999/xlink"`, writes to disk only after profile-agnostic strict `mode="audit"` (`--profile p3 --baseline modern`) re-audit passes `CLEAN`, and wraps pre-sanitize or re-audit blocks into `PREVIEW_BLOCKED_UNSAFE` (`exit=3`) with `cause_code`.
 
 ```bash
 # Produce isolated preview copy from workspace file or stdin
@@ -191,7 +191,7 @@ Canonical `commit` `OUT-03` ledger keys & disk-state tokens:
 - **No dynamic evaluation or network access:** Scripts never execute embedded JS, CSS expressions, shell commands from SVG content, or network fetches.
 - **Static analysis scope:** Layer B does not perform pixel rasterization, cross-browser layout comparison, font-shaping verification, or animated SMIL playback verification. Always check `checks_skipped[]`.
 - **Platform validation boundaries:**
-  - **Linux native (root & unprivileged `uid=1000`):** Verified live on Linux x86_64 (`Python 3.11.2`, `Expat 2.5.0`) including POSIX symlinks, real filesystem containment, CLI subprocesses, XML/CSS/SMIL parsing, and real unprivileged `uid=1000` `PermissionError` failures (unwritable `--out-dir`, preview cleanup, `--staging-dir`, `cleanup-stage`, pre-commit ledger write, mid-commit target parent with compensating rollback, and post-commit ledger write with compensating rollback).
+  - **Linux native (root & unprivileged `uid=1000`):** Verified live on Linux x86_64 (`Python 3.11.2`, `Expat 2.5.0`) including POSIX symlinks, real filesystem containment, CLI subprocesses, XML/CSS/SMIL parsing, deep static SVG geometry/engineering (`ENG-04..16`, `VIS-03`), and native unprivileged `uid=1000` `PermissionError` failures (unwritable `--out-dir`, preview cleanup, `--staging-dir`, `cleanup-stage`, pre-commit ledger write, mid-commit target parent with compensating rollback, and post-commit ledger write with compensating rollback in `tests/test_engineering_depth_and_eacces.py`).
   - **Mocked conditions:** Windows NTFS junctions/reparse points (`os.path.isjunction` / `st_file_attributes`) and mid-rollback secondary `OSError` (`IO_ROLLBACK_FAILED`) are validated via `unittest.mock.patch`.
   - **Native Windows & macOS:** Platform-gated tests (`@unittest.skipUnless(os.name == "nt", ...)` and `@unittest.skipUnless(sys.platform == "darwin", ...)`) are included in `tests/` and skip cleanly on Linux. Live execution on native Windows and macOS hosts was not performed in this Linux container.
 - **Multi-file commit atomicity:** Each file swap uses same-directory temp write + `fsync` + `os.replace()`. Multi-file batches rely on preflight halt and backward compensating rollback, not an OS-level multi-file filesystem transaction.
@@ -200,12 +200,13 @@ Canonical `commit` `OUT-03` ledger keys & disk-state tokens:
 
 External rasterizers (`resvg`, `rsvg-convert`, `inkscape`, headless Chromium) are **optional** and are never invoked automatically by Layer B scripts. When installed locally, always sanitize untrusted SVGs into an isolated temp directory with `svg_preview_sanitize.py` first, enforce `RENDER_TIMEOUT_MS=15000`, disable network and JS, and verify PNG output headers via stdlib `struct` + `zlib`. Companion `.png`/`.webp` exports staged via `svg_stage.py --allow-companion-raster` are verified by strict container magic bytes before staging.
 
-## Running the Test Suite
+## Running the Test Suite & Offline Benchmark Checks
 
-Run all synthetic-cleanroom unit, security, regression, non-root permission-failure, and CLI contract tests without creating bytecode caches:
+Run all synthetic-cleanroom unit, security, engineering-depth, regression, non-root `EACCES` permission-failure, and CLI contract tests without creating bytecode caches:
 
 ```bash
 python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v
+python3 -B tests/benchmark_harness.py --run-offline-checks
 ```
 
-On Linux x86_64 with `appuser` (`uid=1000`), `65` tests execute and pass natively/mocked (`0` failed), while `4` platform-gated native Windows/macOS tests skip cleanly (`69` total collected).
+On Linux x86_64 with `appuser` (`uid=1000`), `74` tests execute and pass natively/mocked (`0` failed), while `14` tests skip cleanly (`12` platform-gated native Windows/macOS tests + `2` root-only-su legacy checks whose non-root `appuser` `EACCES` + rollback coverage executes unskipped in `tests/test_engineering_depth_and_eacces.py`; `88` total collected). Offline deterministic benchmark verification (`--run-offline-checks`) passes `28` executable offline checks (`0` failed, `17` blocked awaiting external LLM/renderer/OS hosts).

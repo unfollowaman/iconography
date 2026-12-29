@@ -1,7 +1,7 @@
 # Install & Smoke-Test Guide — Claude Platform API (`/v1/skills`)
 
 ## 1. Required Package or Tier
-- **Package:** `dist/iconography.zip` (`130,433` B, `<= 30 MB` uncompressed container limit, `18` allowlisted files under top-level `iconography/`).
+- **Package:** `dist/iconography.zip` (`144,391` B, `<= 30 MB` uncompressed container limit, `18` allowlisted files under top-level `iconography/`).
 
 ## 2. Step-by-Step Installation Without GitHub, Git, or npm
 1. Authenticate your own Anthropic Skills API client cleanly (`POST /v1/skills`, Skills beta headers per official Platform docs).

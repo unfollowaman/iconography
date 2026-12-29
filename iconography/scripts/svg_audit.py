@@ -1666,9 +1666,14 @@ def _effective_node_props(node: ASTNode, css_rules: Sequence[Tuple[str, Dict[str
     for k, v in node.local_attrs.items():
         if k in CSS_URL_PRESENTATION_ATTRS or k in (
             "opacity", "fill-opacity", "stroke-opacity", "stroke-width",
-            "stroke-linecap", "stroke-linejoin", "display", "visibility",
-            "font-family", "font-size", "shape-rendering", "vector-effect",
-            "overflow", "mix-blend-mode", "background-color",
+            "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
+            "fill-rule", "clip-rule", "display", "visibility",
+            "font-family", "font-size", "font-weight", "text-anchor",
+            "dominant-baseline", "direction", "unicode-bidi",
+            "shape-rendering", "vector-effect", "paint-order",
+            "color-interpolation-filters", "mask-type", "transform",
+            "transform-origin", "transform-box", "overflow",
+            "mix-blend-mode", "background-color",
         ):
             props[k] = v.strip()
     for sel, decls, _line, _col in css_rules:
@@ -1678,6 +1683,37 @@ def _effective_node_props(node: ASTNode, css_rules: Sequence[Tuple[str, Dict[str
     if inline_style:
         props.update(parse_css_declarations(inline_style))
     return props
+
+
+_INHERITABLE_SVG_PROPS = frozenset({
+    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+    "stroke-miterlimit", "fill-rule", "clip-rule", "color", "font-family",
+    "font-size", "font-weight", "text-anchor", "dominant-baseline",
+    "direction", "unicode-bidi", "visibility", "display", "vector-effect",
+    "color-interpolation-filters", "paint-order", "shape-rendering",
+})
+
+
+def _inherited_node_props(node: ASTNode, parsed: ParsedSVG) -> Dict[str, str]:
+    """Resolve inherited presentation & CSS properties along ancestor chain root -> node."""
+    chain: List[ASTNode] = []
+    cur: Optional[int] = node.node_id
+    seen: Set[int] = set()
+    while cur is not None and cur not in seen and 0 <= cur < len(parsed.nodes):
+        seen.add(cur)
+        cn = parsed.nodes[cur]
+        chain.append(cn)
+        cur = cn.parent
+    merged: Dict[str, str] = {}
+    for idx, anc in enumerate(reversed(chain)):
+        anc_props = _effective_node_props(anc, parsed.css_rules)
+        if idx < len(chain) - 1:
+            for k, v in anc_props.items():
+                if k in _INHERITABLE_SVG_PROPS:
+                    merged[k] = v
+        else:
+            merged.update(anc_props)
+    return merged
 
 
 # ---------------------------------------------------------------------------
@@ -2182,6 +2218,457 @@ def count_points_attr_vertices(points_str: str) -> Tuple[int, int, int, int]:
     if count == 1:
         return (1, 0, 0, 0)
     return (1, max(0, count - 2), 1, max(0, count - 1))
+
+
+_TRANSFORM_CMD_RE = re.compile(r"([A-Za-z]+)\s*\(([^)]*)\)")
+
+
+def _mat_mul(
+    m1: Tuple[float, float, float, float, float, float],
+    m2: Tuple[float, float, float, float, float, float],
+) -> Tuple[float, float, float, float, float, float]:
+    a1, b1, c1, d1, e1, f1 = m1
+    a2, b2, c2, d2, e2, f2 = m2
+    return (
+        a1 * a2 + c1 * b2,
+        b1 * a2 + d1 * b2,
+        a1 * c2 + c1 * d2,
+        b1 * c2 + d1 * d2,
+        a1 * e2 + c1 * f2 + e1,
+        b1 * e2 + d1 * f2 + f1,
+    )
+
+
+def _apply_mat(m: Tuple[float, float, float, float, float, float], x: float, y: float) -> Tuple[float, float]:
+    a, b, c, d, e, f = m
+    return (a * x + c * y + e, b * x + d * y + f)
+
+
+def parse_transform_list(raw: Optional[str]) -> Tuple[Tuple[float, float, float, float, float, float], bool, bool]:
+    """Parse SVG transform list into (matrix, has_singular, has_noop)."""
+    mat: Tuple[float, float, float, float, float, float] = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    if not raw or not raw.strip():
+        return mat, False, False
+    has_singular = False
+    has_noop = False
+    matched_any = False
+    for m in _TRANSFORM_CMD_RE.finditer(raw):
+        matched_any = True
+        fn = m.group(1).strip().lower()
+        args = _parse_float_tokens(m.group(2))
+        cur: Optional[Tuple[float, float, float, float, float, float]] = None
+        if fn == "matrix" and len(args) == 6:
+            cur = (args[0], args[1], args[2], args[3], args[4], args[5])
+            if abs(args[0] - 1.0) < 1e-9 and abs(args[1]) < 1e-9 and abs(args[2]) < 1e-9 and abs(args[3] - 1.0) < 1e-9 and abs(args[4]) < 1e-9 and abs(args[5]) < 1e-9:
+                has_noop = True
+        elif fn == "translate" and len(args) in (1, 2):
+            tx = args[0]
+            ty = args[1] if len(args) == 2 else 0.0
+            cur = (1.0, 0.0, 0.0, 1.0, tx, ty)
+            if abs(tx) < 1e-9 and abs(ty) < 1e-9:
+                has_noop = True
+        elif fn == "scale" and len(args) in (1, 2):
+            sx = args[0]
+            sy = args[1] if len(args) == 2 else sx
+            cur = (sx, 0.0, 0.0, sy, 0.0, 0.0)
+            if abs(sx - 1.0) < 1e-9 and abs(sy - 1.0) < 1e-9:
+                has_noop = True
+        elif fn == "rotate" and len(args) in (1, 3):
+            ang = math.radians(args[0])
+            ca, sa = math.cos(ang), math.sin(ang)
+            if len(args) == 3:
+                cx, cy = args[1], args[2]
+                cur = _mat_mul((1.0, 0.0, 0.0, 1.0, cx, cy), _mat_mul((ca, sa, -sa, ca, 0.0, 0.0), (1.0, 0.0, 0.0, 1.0, -cx, -cy)))
+            else:
+                cur = (ca, sa, -sa, ca, 0.0, 0.0)
+            if abs(args[0] % 360.0) < 1e-9:
+                has_noop = True
+        elif fn == "skewx" and len(args) == 1:
+            cur = (1.0, 0.0, math.tan(math.radians(args[0])), 1.0, 0.0, 0.0)
+            if abs(args[0]) < 1e-9:
+                has_noop = True
+        elif fn == "skewy" and len(args) == 1:
+            cur = (1.0, math.tan(math.radians(args[0])), 0.0, 1.0, 0.0, 0.0)
+            if abs(args[0]) < 1e-9:
+                has_noop = True
+        if cur is not None:
+            det = cur[0] * cur[3] - cur[1] * cur[2]
+            if not math.isfinite(det) or abs(det) < 1e-9:
+                has_singular = True
+            mat = _mat_mul(mat, cur)
+    if matched_any:
+        det_total = mat[0] * mat[3] - mat[1] * mat[2]
+        if not math.isfinite(det_total) or abs(det_total) < 1e-9:
+            has_singular = True
+    return mat, has_singular, has_noop
+
+
+def _arc_endpoint_to_points(
+    x0: float,
+    y0: float,
+    rx_in: float,
+    ry_in: float,
+    phi_deg: float,
+    large_arc: float,
+    sweep: float,
+    x1: float,
+    y1: float,
+    steps: int = 16,
+) -> Tuple[List[Tuple[float, float]], Tuple[float, float], Tuple[float, float]]:
+    """Sample SVG elliptical arc into polygon points + (start_dir, end_dir) tangents."""
+    if abs(x0 - x1) < 1e-9 and abs(y0 - y1) < 1e-9:
+        return [], (0.0, 0.0), (0.0, 0.0)
+    rx = abs(rx_in)
+    ry = abs(ry_in)
+    if rx < 1e-9 or ry < 1e-9:
+        dx, dy = x1 - x0, y1 - y0
+        ln = math.hypot(dx, dy) or 1.0
+        d = (dx / ln, dy / ln)
+        return [(x1, y1)], d, d
+
+    phi = math.radians(phi_deg % 360.0)
+    cp, sp = math.cos(phi), math.sin(phi)
+    dx2 = (x0 - x1) / 2.0
+    dy2 = (y0 - y1) / 2.0
+    x1p = cp * dx2 + sp * dy2
+    y1p = -sp * dx2 + cp * dy2
+
+    lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+    if lam > 1.0:
+        s = math.sqrt(lam)
+        rx *= s
+        ry *= s
+
+    fa = 1 if large_arc != 0 else 0
+    fs = 1 if sweep != 0 else 0
+    rx2, ry2 = rx * rx, ry * ry
+    x1p2, y1p2 = x1p * x1p, y1p * y1p
+    denom = rx2 * y1p2 + ry2 * x1p2
+    if denom < 1e-18:
+        dx, dy = x1 - x0, y1 - y0
+        ln = math.hypot(dx, dy) or 1.0
+        d = (dx / ln, dy / ln)
+        return [(x1, y1)], d, d
+    num = max(0.0, rx2 * ry2 - denom)
+    coef = math.sqrt(num / denom) * (-1.0 if fa == fs else 1.0)
+    cxp = coef * (rx * y1p) / ry
+    cyp = coef * (-(ry * x1p) / rx)
+
+    cx = cp * cxp - sp * cyp + (x0 + x1) / 2.0
+    cy = sp * cxp + cp * cyp + (y0 + y1) / 2.0
+
+    def _vec_angle(ux: float, uy: float, vx: float, vy: float) -> float:
+        dot = ux * vx + uy * vy
+        n1 = math.hypot(ux, uy)
+        n2 = math.hypot(vx, vy)
+        if n1 < 1e-12 or n2 < 1e-12:
+            return 0.0
+        cval = max(-1.0, min(1.0, dot / (n1 * n2)))
+        ang = math.acos(cval)
+        if ux * vy - uy * vx < 0:
+            ang = -ang
+        return ang
+
+    ux, uy = (x1p - cxp) / rx, (y1p - cyp) / ry
+    vx, vy = (-x1p - cxp) / rx, (-y1p - cyp) / ry
+    theta1 = _vec_angle(1.0, 0.0, ux, uy)
+    dtheta = _vec_angle(ux, uy, vx, vy)
+    if fs == 0 and dtheta > 0:
+        dtheta -= 2.0 * math.pi
+    elif fs == 1 and dtheta < 0:
+        dtheta += 2.0 * math.pi
+
+    pts: List[Tuple[float, float]] = []
+    for k in range(1, steps + 1):
+        t = theta1 + dtheta * (k / steps)
+        ct, st = math.cos(t), math.sin(t)
+        px = cx + cp * (rx * ct) - sp * (ry * st)
+        py = cy + sp * (rx * ct) + cp * (ry * st)
+        pts.append((px, py))
+
+    def _tangent(t: float) -> Tuple[float, float]:
+        ct, st = math.cos(t), math.sin(t)
+        sign = 1.0 if dtheta >= 0 else -1.0
+        tx = sign * (-cp * rx * st - sp * ry * ct)
+        ty = sign * (-sp * rx * st + cp * ry * ct)
+        ln = math.hypot(tx, ty) or 1.0
+        return (tx / ln, ty / ln)
+
+    return pts, _tangent(theta1), _tangent(theta1 + dtheta)
+
+
+def _polygon_signed_area(pts: Sequence[Tuple[float, float]]) -> float:
+    n = len(pts)
+    if n < 3:
+        return 0.0
+    area2 = 0.0
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        area2 += x1 * y2 - x2 * y1
+    return 0.5 * area2
+
+
+def _point_in_polygon(pt: Tuple[float, float], poly: Sequence[Tuple[float, float]]) -> bool:
+    px, py = pt
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) or 1e-18) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _analyze_path_subpaths(d: str) -> Dict[str, Any]:
+    """Flatten SVG path `d` into subpaths with bbox, signed area, corners, and arc diagnostics."""
+    cmds, malformed = tokenize_path_d(d)
+    subpaths: List[Dict[str, Any]] = []
+    coincident_arcs: List[Tuple[float, float]] = []
+    cur_pts: List[Tuple[float, float]] = []
+    cur_segs: List[Tuple[Tuple[float, float], Tuple[float, float], Tuple[float, float], Tuple[float, float]]] = []
+    closed_flag = False
+    cx, cy = 0.0, 0.0
+    sx, sy = 0.0, 0.0
+    last_ctrl: Optional[Tuple[float, float]] = None
+    last_cmd = ""
+
+    def _flush_subpath() -> None:
+        nonlocal cur_pts, cur_segs, closed_flag
+        if not cur_pts:
+            return
+        xs = [p[0] for p in cur_pts]
+        ys = [p[1] for p in cur_pts]
+        area = _polygon_signed_area(cur_pts) if closed_flag else 0.0
+        subpaths.append({
+            "points": cur_pts,
+            "segments": cur_segs,
+            "closed": closed_flag,
+            "signed_area": area,
+            "bbox": (min(xs), min(ys), max(xs), max(ys)),
+        })
+        cur_pts = []
+        cur_segs = []
+        closed_flag = False
+
+    for cmd, args in cmds:
+        is_rel = cmd.islower()
+        ucmd = cmd.upper()
+        if ucmd == "M":
+            _flush_subpath()
+            nx = (cx + args[0]) if is_rel else args[0]
+            ny = (cy + args[1]) if is_rel else args[1]
+            cx, cy = nx, ny
+            sx, sy = nx, ny
+            cur_pts = [(nx, ny)]
+            last_ctrl = None
+        elif ucmd in ("L", "H", "V"):
+            if not cur_pts:
+                cur_pts = [(cx, cy)]
+            if ucmd == "L":
+                nx = (cx + args[0]) if is_rel else args[0]
+                ny = (cy + args[1]) if is_rel else args[1]
+            elif ucmd == "H":
+                nx = (cx + args[0]) if is_rel else args[0]
+                ny = cy
+            else:
+                nx = cx
+                ny = (cy + args[0]) if is_rel else args[0]
+            dx, dy = nx - cx, ny - cy
+            ln = math.hypot(dx, dy)
+            if ln > 1e-9:
+                ud = (dx / ln, dy / ln)
+                cur_segs.append(((cx, cy), (nx, ny), ud, ud))
+            cur_pts.append((nx, ny))
+            cx, cy = nx, ny
+            last_ctrl = None
+        elif ucmd in ("C", "S"):
+            if not cur_pts:
+                cur_pts = [(cx, cy)]
+            if ucmd == "C":
+                c1x = (cx + args[0]) if is_rel else args[0]
+                c1y = (cy + args[1]) if is_rel else args[1]
+                c2x = (cx + args[2]) if is_rel else args[2]
+                c2y = (cy + args[3]) if is_rel else args[3]
+                nx = (cx + args[4]) if is_rel else args[4]
+                ny = (cy + args[5]) if is_rel else args[5]
+            else:
+                if last_cmd in ("C", "S") and last_ctrl is not None:
+                    c1x, c1y = 2.0 * cx - last_ctrl[0], 2.0 * cy - last_ctrl[1]
+                else:
+                    c1x, c1y = cx, cy
+                c2x = (cx + args[0]) if is_rel else args[0]
+                c2y = (cy + args[1]) if is_rel else args[1]
+                nx = (cx + args[2]) if is_rel else args[2]
+                ny = (cy + args[3]) if is_rel else args[3]
+            tx0, ty0 = c1x - cx, c1y - cy
+            if math.hypot(tx0, ty0) < 1e-9:
+                tx0, ty0 = nx - cx, ny - cy
+            tx1, ty1 = nx - c2x, ny - c2y
+            if math.hypot(tx1, ty1) < 1e-9:
+                tx1, ty1 = nx - cx, ny - cy
+            l0 = math.hypot(tx0, ty0) or 1.0
+            l1 = math.hypot(tx1, ty1) or 1.0
+            for step in range(1, 13):
+                t = step / 12.0
+                mt = 1.0 - t
+                px = (mt ** 3) * cx + 3 * (mt ** 2) * t * c1x + 3 * mt * (t ** 2) * c2x + (t ** 3) * nx
+                py = (mt ** 3) * cy + 3 * (mt ** 2) * t * c1y + 3 * mt * (t ** 2) * c2y + (t ** 3) * ny
+                cur_pts.append((px, py))
+            cur_segs.append(((cx, cy), (nx, ny), (tx0 / l0, ty0 / l0), (tx1 / l1, ty1 / l1)))
+            last_ctrl = (c2x, c2y)
+            cx, cy = nx, ny
+        elif ucmd in ("Q", "T"):
+            if not cur_pts:
+                cur_pts = [(cx, cy)]
+            if ucmd == "Q":
+                qx = (cx + args[0]) if is_rel else args[0]
+                qy = (cy + args[1]) if is_rel else args[1]
+                nx = (cx + args[2]) if is_rel else args[2]
+                ny = (cy + args[3]) if is_rel else args[3]
+            else:
+                if last_cmd in ("Q", "T") and last_ctrl is not None:
+                    qx, qy = 2.0 * cx - last_ctrl[0], 2.0 * cy - last_ctrl[1]
+                else:
+                    qx, qy = cx, cy
+                nx = (cx + args[0]) if is_rel else args[0]
+                ny = (cy + args[1]) if is_rel else args[1]
+            tx0, ty0 = qx - cx, qy - cy
+            if math.hypot(tx0, ty0) < 1e-9:
+                tx0, ty0 = nx - cx, ny - cy
+            tx1, ty1 = nx - qx, ny - qy
+            if math.hypot(tx1, ty1) < 1e-9:
+                tx1, ty1 = nx - cx, ny - cy
+            l0 = math.hypot(tx0, ty0) or 1.0
+            l1 = math.hypot(tx1, ty1) or 1.0
+            for step in range(1, 11):
+                t = step / 10.0
+                mt = 1.0 - t
+                px = (mt ** 2) * cx + 2 * mt * t * qx + (t ** 2) * nx
+                py = (mt ** 2) * cy + 2 * mt * t * qy + (t ** 2) * ny
+                cur_pts.append((px, py))
+            cur_segs.append(((cx, cy), (nx, ny), (tx0 / l0, ty0 / l0), (tx1 / l1, ty1 / l1)))
+            last_ctrl = (qx, qy)
+            cx, cy = nx, ny
+        elif ucmd == "A":
+            if not cur_pts:
+                cur_pts = [(cx, cy)]
+            rx_a, ry_a, rot_a, fa_a, fs_a = args[0], args[1], args[2], args[3], args[4]
+            nx = (cx + args[5]) if is_rel else args[5]
+            ny = (cy + args[6]) if is_rel else args[6]
+            if abs(rx_a) > 1e-6 and abs(ry_a) > 1e-6 and math.hypot(nx - cx, ny - cy) < 1e-6:
+                coincident_arcs.append((nx, ny))
+            apts, sd, ed = _arc_endpoint_to_points(cx, cy, rx_a, ry_a, rot_a, fa_a, fs_a, nx, ny)
+            if apts:
+                cur_pts.extend(apts)
+                cur_segs.append(((cx, cy), (nx, ny), sd, ed))
+            cx, cy = nx, ny
+            last_ctrl = None
+        elif ucmd == "Z":
+            if cur_pts and (abs(cx - sx) > 1e-9 or abs(cy - sy) > 1e-9):
+                dx, dy = sx - cx, sy - cy
+                ln = math.hypot(dx, dy)
+                if ln > 1e-9:
+                    ud = (dx / ln, dy / ln)
+                    cur_segs.append(((cx, cy), (sx, sy), ud, ud))
+            closed_flag = True
+            cx, cy = sx, sy
+            last_ctrl = None
+            _flush_subpath()
+        last_cmd = ucmd
+    _flush_subpath()
+
+    all_xs = [s["bbox"][0] for s in subpaths] + [s["bbox"][2] for s in subpaths]
+    all_ys = [s["bbox"][1] for s in subpaths] + [s["bbox"][3] for s in subpaths]
+    bbox = (min(all_xs), min(all_ys), max(all_xs), max(all_ys)) if all_xs else None
+    return {
+        "subpaths": subpaths,
+        "bbox": bbox,
+        "coincident_arcs": coincident_arcs,
+        "malformed": malformed,
+    }
+
+
+def _node_local_geometry(node: ASTNode) -> Optional[Dict[str, Any]]:
+    """Compute pre-transform local geometric bbox, open flag, and segment/vertex corners."""
+    tag = node.tag
+    if tag == "rect":
+        x = parse_css_length_px(node.local_attrs.get("x", "0")) or 0.0
+        y = parse_css_length_px(node.local_attrs.get("y", "0")) or 0.0
+        w = parse_css_length_px(node.local_attrs.get("width", "0"))
+        h = parse_css_length_px(node.local_attrs.get("height", "0"))
+        if w is None or h is None:
+            return None
+        pts = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+        segs = [
+            ((x, y), (x + w, y), (1.0, 0.0), (1.0, 0.0)),
+            ((x + w, y), (x + w, y + h), (0.0, 1.0), (0.0, 1.0)),
+            ((x + w, y + h), (x, y + h), (-1.0, 0.0), (-1.0, 0.0)),
+            ((x, y + h), (x, y), (0.0, -1.0), (0.0, -1.0)),
+        ]
+        return {"bbox": (min(x, x + w), min(y, y + h), max(x, x + w), max(y, y + h)), "subpaths": [{"points": pts, "segments": segs, "closed": True}], "open": False}
+    if tag == "circle":
+        cx = parse_css_length_px(node.local_attrs.get("cx", "0")) or 0.0
+        cy = parse_css_length_px(node.local_attrs.get("cy", "0")) or 0.0
+        r = parse_css_length_px(node.local_attrs.get("r", "0"))
+        if r is None:
+            return None
+        return {"bbox": (cx - abs(r), cy - abs(r), cx + abs(r), cy + abs(r)), "subpaths": [], "open": False}
+    if tag == "ellipse":
+        cx = parse_css_length_px(node.local_attrs.get("cx", "0")) or 0.0
+        cy = parse_css_length_px(node.local_attrs.get("cy", "0")) or 0.0
+        rx = parse_css_length_px(node.local_attrs.get("rx", "0"))
+        ry = parse_css_length_px(node.local_attrs.get("ry", "0"))
+        if rx is None or ry is None:
+            return None
+        return {"bbox": (cx - abs(rx), cy - abs(ry), cx + abs(rx), cy + abs(ry)), "subpaths": [], "open": False}
+    if tag == "line":
+        x1 = parse_css_length_px(node.local_attrs.get("x1", "0"))
+        x2 = parse_css_length_px(node.local_attrs.get("x2", "0"))
+        y1 = parse_css_length_px(node.local_attrs.get("y1", "0"))
+        y2 = parse_css_length_px(node.local_attrs.get("y2", "0"))
+        if x1 is None or x2 is None or y1 is None or y2 is None:
+            return None
+        return {
+            "bbox": (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
+            "subpaths": [{"points": [(x1, y1), (x2, y2)], "segments": [], "closed": False, "endpoints": [(x1, y1), (x2, y2)]}],
+            "open": True,
+        }
+    if tag in ("polyline", "polygon"):
+        nums = _parse_float_tokens(node.local_attrs.get("points", "").replace(",", " "))
+        if len(nums) < 2:
+            return None
+        pts = [(nums[i], nums[i + 1]) for i in range(0, len(nums) - (len(nums) % 2), 2)]
+        if not pts:
+            return None
+        closed = tag == "polygon"
+        segs = []
+        limit = len(pts) if closed and len(pts) >= 2 else max(0, len(pts) - 1)
+        for i in range(limit):
+            p0 = pts[i]
+            p1 = pts[(i + 1) % len(pts)]
+            dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+            ln = math.hypot(dx, dy)
+            if ln > 1e-9:
+                ud = (dx / ln, dy / ln)
+                segs.append((p0, p1, ud, ud))
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        eps = [] if closed else ([pts[0], pts[-1]] if len(pts) >= 2 else [pts[0]])
+        return {"bbox": (min(xs), min(ys), max(xs), max(ys)), "subpaths": [{"points": pts, "segments": segs, "closed": closed, "endpoints": eps}], "open": not closed}
+    if tag == "path" and "d" in node.local_attrs:
+        ana = _analyze_path_subpaths(node.local_attrs["d"])
+        if ana["bbox"] is None:
+            return None
+        any_open = any(not s["closed"] and len(s["points"]) >= 2 for s in ana["subpaths"])
+        return {"bbox": ana["bbox"], "subpaths": ana["subpaths"], "open": any_open, "coincident_arcs": ana["coincident_arcs"]}
+    return None
+
 
 
 def _parse_float_tokens(raw: Optional[str]) -> List[float]:
@@ -3220,7 +3707,7 @@ def _run_engineering_checks(
         _add("Blocking", 1, "ENG-03", "DUPLICATE_ID", f"#{dup_id}", dline, dcol,
              f"Duplicate id '{dup_id}' found in document.")
 
-    # ENG-04: Namespace / xlink:href compatibility
+    # ENG-04: Namespace / xlink:href / primitives & path syntax hygiene
     checks_executed.append("ENG-04")
     has_xlink_attr = any(n.has_xlink_attr for n in parsed.nodes)
     has_xlink_ns_decl = any(
@@ -3236,61 +3723,371 @@ def _run_engineering_checks(
                 _add("Blocking", 1, "ENG-04", "BARE_HREF_IN_STRICT11", n.xml_id or n.raw_tag,
                      n.line, n.column, f"Bare href on <{n.raw_tag}> violates strict11 baseline; use xlink:href.")
 
-    # ENG-05: Dual-href parity (xlink:href vs href)
+    # Primitive geometry & path syntax validation (ENG-04)
+    path_analyses: Dict[int, Dict[str, Any]] = {}
+    node_geometries: Dict[int, Optional[Dict[str, Any]]] = {}
+    for n in parsed.nodes:
+        tlabel = n.xml_id or n.raw_tag
+        if n.tag == "rect":
+            rw = parse_css_length_px(n.local_attrs.get("width", "0"))
+            rh = parse_css_length_px(n.local_attrs.get("height", "0"))
+            if is_new and (rw is None or rw <= 0 or rh is None or rh <= 0):
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel,
+                     n.line, n.column, f"<rect> requires strictly positive width/height (got w={n.local_attrs.get('width')}, h={n.local_attrs.get('height')}).")
+            elif rw is not None and rh is not None and (rw < 0 or rh < 0):
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel,
+                     n.line, n.column, "<rect> has negative width or height.")
+            rx_r = parse_css_length_px(n.local_attrs.get("rx"))
+            ry_r = parse_css_length_px(n.local_attrs.get("ry"))
+            if is_new and rw and rh:
+                if (rx_r is not None and (rx_r < 0 or rx_r > rw / 2.0 + 1e-6)) or (ry_r is not None and (ry_r < 0 or ry_r > rh / 2.0 + 1e-6)):
+                    _add("Major", 2, "ENG-04", "RECT_RADIUS_EXCEEDS_HALF", tlabel,
+                         n.line, n.column, "<rect> rx/ry exceeds half of width/height.")
+        elif n.tag == "circle":
+            cr = parse_css_length_px(n.local_attrs.get("r", "0"))
+            if cr is not None and cr < 0:
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel, n.line, n.column, "<circle> has negative radius r.")
+            elif is_new and (cr is None or cr <= 0):
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel, n.line, n.column, "<circle> requires positive r > 0.")
+        elif n.tag == "ellipse":
+            erx = parse_css_length_px(n.local_attrs.get("rx", "0"))
+            ery = parse_css_length_px(n.local_attrs.get("ry", "0"))
+            if (erx is not None and erx < 0) or (ery is not None and ery < 0):
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel, n.line, n.column, "<ellipse> has negative rx or ry.")
+            elif is_new and (erx is None or erx <= 0 or ery is None or ery <= 0):
+                _add("Blocking", 2, "ENG-04", "INVALID_PRIMITIVE_BOUNDS", tlabel, n.line, n.column, "<ellipse> requires positive rx, ry > 0.")
+        elif n.tag in ("polyline", "polygon"):
+            pts_raw = n.local_attrs.get("points", "")
+            num_toks = re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", pts_raw)
+            min_pairs = 3 if n.tag == "polygon" else 2
+            if len(num_toks) % 2 != 0:
+                _add("Blocking", 2, "ENG-04", "ODD_POINTS_COORDINATE_LIST", tlabel,
+                     n.line, n.column, f"<{n.raw_tag}> points list has odd number of coordinates ({len(num_toks)}).")
+            elif is_new and len(num_toks) // 2 < min_pairs:
+                _add("Blocking", 2, "ENG-04", "INSUFFICIENT_POINTS_VERTICES", tlabel,
+                     n.line, n.column, f"<{n.raw_tag}> requires at least {min_pairs} coordinate pairs.")
+        elif n.tag == "line" and is_new:
+            x1 = parse_css_length_px(n.local_attrs.get("x1", "0"))
+            x2 = parse_css_length_px(n.local_attrs.get("x2", "0"))
+            y1 = parse_css_length_px(n.local_attrs.get("y1", "0"))
+            y2 = parse_css_length_px(n.local_attrs.get("y2", "0"))
+            if x1 is not None and x2 is not None and y1 is not None and y2 is not None and abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9:
+                _add("Major", 2, "ENG-04", "ZERO_LENGTH_LINE", tlabel,
+                     n.line, n.column, "Zero-length <line> should be represented as <circle> per ENG-04.")
+        elif n.tag == "path" and "d" in n.local_attrs:
+            d_raw = n.local_attrs["d"].strip()
+            if not d_raw:
+                _add("Advisory", 2, "ENG-09", "EMPTY_PATH_DATA", tlabel,
+                     n.line, n.column, "Path element has empty 'd' attribute.")
+            else:
+                ana = _analyze_path_subpaths(d_raw)
+                path_analyses[n.node_id] = ana
+                if ana["malformed"]:
+                    _add("Blocking", 2, "ENG-09", "MALFORMED_PATH_DATA", tlabel,
+                         n.line, n.column, "Path 'd' attribute contains malformed syntax or non-finite coordinates.")
+                elif not d_raw[0].upper() == "M":
+                    _add("Blocking", 2, "ENG-04", "PATH_MISSING_INITIAL_MOVETO", tlabel,
+                         n.line, n.column, "Path 'd' attribute must start with an explicit M/m command.")
+                if ana["coincident_arcs"]:
+                    _add("Blocking", 2, "ENG-04", "COINCIDENT_SINGLE_ARC", tlabel,
+                         n.line, n.column, "Single-arc A command with coincident start and end renders empty; split into two 180-deg arcs.")
+        if n.tag in SHAPE_ELEMENTS:
+            node_geometries[n.node_id] = _node_local_geometry(n)
+
+    # ENG-05: Dual-href parity & compound subpath winding correctness
     checks_executed.append("ENG-05")
     for n in parsed.nodes:
         if n.xlink_href is not None and n.plain_href is not None and n.xlink_href != n.plain_href:
             _add("Blocking", 1, "ENG-05", "DUAL_HREF_MISMATCH", n.xml_id or n.raw_tag,
                  n.line, n.column,
                  f"Conflicting xlink:href='{n.xlink_href}' and href='{n.plain_href}' on <{n.raw_tag}>.")
+        if n.tag == "path" and n.node_id in path_analyses:
+            props = _inherited_node_props(n, parsed)
+            fill_val = props.get("fill", "#000000").strip().lower()
+            fill_rule = props.get("fill-rule", "nonzero").strip().lower()
+            if fill_val != "none" and fill_rule == "nonzero":
+                subpaths = [s for s in path_analyses[n.node_id]["subpaths"] if s["closed"] and abs(s["signed_area"]) > 1e-6]
+                if len(subpaths) >= 2:
+                    # Sort subpaths largest |area| -> smallest |area|
+                    ordered = sorted(subpaths, key=lambda s: abs(s["signed_area"]), reverse=True)
+                    for idx_b in range(1, len(ordered)):
+                        sub_b = ordered[idx_b]
+                        bx0, by0, bx1, by1 = sub_b["bbox"]
+                        probe_pt = sub_b["points"][0]
+                        # Find smallest enclosing container sub_a
+                        parent_sub = None
+                        for idx_a in range(idx_b - 1, -1, -1):
+                            sub_a = ordered[idx_a]
+                            ax0, ay0, ax1, ay1 = sub_a["bbox"]
+                            if bx0 >= ax0 - 1e-6 and by0 >= ay0 - 1e-6 and bx1 <= ax1 + 1e-6 and by1 <= ay1 + 1e-6:
+                                if _point_in_polygon(probe_pt, sub_a["points"]):
+                                    parent_sub = sub_a
+                                    break
+                        if parent_sub is not None and (parent_sub["signed_area"] * sub_b["signed_area"] > 0):
+                            _add("Blocking", 2, "ENG-05", "COMPOUND_WINDING_HOLE_FAIL", n.xml_id or n.raw_tag,
+                                 n.line, n.column,
+                                 "Nested closed subpath under fill-rule='nonzero' shares winding direction with outer shape; interior cutout will fill solid instead of void.")
+                            break
 
-    # ENG-06: Dangling internal #id references & ENG-07: <use> target compatibility
+    # ENG-06: Dangling internal #id references & transform invertibility / no-op hygiene
     checks_executed.append("ENG-06")
     checks_executed.append("ENG-07")
+    node_abs_transforms: Dict[int, Tuple[float, float, float, float, float, float]] = {}
+    node_in_nonrendered_def: Dict[int, bool] = {}
+    node_has_clip_or_mask: Dict[int, bool] = {}
+    node_symbol_vb: Dict[int, Optional[Tuple[float, float, float, float]]] = {}
     for n in parsed.nodes:
-        target = n.xml_id or n.raw_tag
+        tlabel = n.xml_id or n.raw_tag
         for ref_type, ref_val, _w, attr_name in _node_reference_edges(n, parsed.css_rules, allow_workspace_sprite=False):
             if ref_type == "fragment":
                 if ref_val not in parsed.id_map:
-                    _add("Blocking", 1, "ENG-06", "DANGLING_FRAGMENT_REF", f"{target}[@{attr_name}]",
+                    _add("Blocking", 1, "ENG-06", "DANGLING_FRAGMENT_REF", f"{tlabel}[@{attr_name}]",
                          n.line, n.column, f"Internal reference '#{ref_val}' in {attr_name} does not match any element id.")
                 elif n.tag == "use":
                     t_node = parsed.nodes[parsed.id_map[ref_val]]
                     if t_node.tag not in SVG_COMPATIBLE_USE_TARGETS:
-                        _add("Blocking", 1, "ENG-07", "INVALID_USE_TARGET", target,
+                        _add("Blocking", 1, "ENG-07", "INVALID_USE_TARGET", tlabel,
                              n.line, n.column, f"<use> references incompatible element <{t_node.raw_tag}> (#{ref_val}).")
 
-    # ENG-08: Empty paint servers / degenerate defs
+        # Accumulate transforms & check singular / no-op / CSS transform
+        parent_mat = node_abs_transforms.get(n.parent, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)) if n.parent is not None else (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        raw_tf = n.local_attrs.get("transform", "")
+        local_mat, tf_singular, tf_noop = parse_transform_list(raw_tf)
+        if tf_singular:
+            _add("Blocking", 2, "ENG-06", "SINGULAR_TRANSFORM", tlabel,
+                 n.line, n.column, f"Non-invertible (det=0) transform '{raw_tf}' collapses rendered geometry.")
+        if is_new and tf_noop:
+            _add("Major", 2, "ENG-06", "NOOP_TRANSFORM_IN_NEW_OUTPUT", tlabel,
+                 n.line, n.column, f"Identity/no-op transform '{raw_tf}' in newly authored SVG.")
+        node_props_local = _effective_node_props(n, parsed.css_rules)
+        if is_new and any(k in node_props_local or k in n.local_attrs for k in ("transform-origin", "transform-box")) or (is_new and "transform" in node_props_local and "transform" not in n.local_attrs):
+            _add("Blocking", 2, "ENG-06", "CSS_TRANSFORM_IN_NEW_OUTPUT", tlabel,
+                 n.line, n.column, "CSS transform/transform-origin/transform-box is forbidden in newly authored SVG; use SVG transform attribute.")
+        node_abs_transforms[n.node_id] = _mat_mul(parent_mat, local_mat)
+
+        in_nonrendered = node_in_nonrendered_def.get(n.parent, False) if n.parent is not None else False
+        if n.tag in ("defs", "clippath", "mask", "pattern", "marker"):
+            in_nonrendered = True
+        node_in_nonrendered_def[n.node_id] = in_nonrendered
+
+        has_clip = (node_has_clip_or_mask.get(n.parent, False) if n.parent is not None else False) or bool(n.local_attrs.get("clip-path") or n.local_attrs.get("mask") or node_props_local.get("clip-path") or node_props_local.get("mask"))
+        node_has_clip_or_mask[n.node_id] = has_clip
+
+        sym_vb = node_symbol_vb.get(n.parent) if n.parent is not None else vb
+        if n.tag == "symbol":
+            svb = parse_viewbox(n.local_attrs.get("viewbox"))
+            sym_vb = svb if svb and svb[2] > 0 and svb[3] > 0 else None
+        elif n.tag == "svg" and n.parent is not None:
+            isvb = parse_viewbox(n.local_attrs.get("viewbox"))
+            if isvb and isvb[2] > 0 and isvb[3] > 0:
+                sym_vb = isvb
+        node_symbol_vb[n.node_id] = sym_vb
+
+    # ENG-07: stroke-alignment ban, open-stroke fill="none", miter regimes, cap/stroke viewBox containment
+    for n in parsed.nodes:
+        tlabel = n.xml_id or n.raw_tag
+        if "stroke-alignment" in n.local_attrs or "stroke-alignment" in _effective_node_props(n, parsed.css_rules):
+            _add("Blocking", 2, "ENG-07", "INVALID_STROKE_ALIGNMENT", tlabel,
+                 n.line, n.column, "Non-standard attribute 'stroke-alignment' is invalid in SVG.")
+        if n.tag not in SHAPE_ELEMENTS:
+            continue
+        props = _inherited_node_props(n, parsed)
+        stroke_val = props.get("stroke", "none").strip().lower()
+        fill_val = props.get("fill", "#000000").strip().lower()
+        sw_px = parse_css_length_px(props.get("stroke-width", "1" if stroke_val != "none" else "0")) or 0.0
+        linecap = props.get("stroke-linecap", "butt").strip().lower()
+        linejoin = props.get("stroke-linejoin", "miter").strip().lower()
+        try:
+            miter_limit = float(props.get("stroke-miterlimit", "4"))
+            if not math.isfinite(miter_limit) or miter_limit < 1.0:
+                miter_limit = 4.0
+        except ValueError:
+            miter_limit = 4.0
+
+        geom = node_geometries.get(n.node_id)
+        if geom is None:
+            continue
+
+        # Check open multi-segment shape missing fill="none"
+        if stroke_val != "none" and sw_px > 0 and n.tag in ("polyline", "path"):
+            has_open_poly = False
+            for sp in geom.get("subpaths", []):
+                if not sp["closed"] and len(sp["points"]) >= 3:
+                    has_open_poly = True
+                    break
+            if has_open_poly and fill_val != "none":
+                _add("Blocking", 2, "ENG-07", "OPEN_STROKE_MISSING_FILL_NONE", tlabel,
+                     n.line, n.column, f"Open stroked <{n.raw_tag}> lacks fill='none' and will render unintended default fill.")
+
+        # Check vertex miter regimes & viewBox overhang
+        active_vb = node_symbol_vb.get(n.node_id)
+        check_vb = (
+            active_vb is not None
+            and active_vb[2] > 0
+            and active_vb[3] > 0
+            and not node_in_nonrendered_def.get(n.node_id, False)
+            and not node_has_clip_or_mask.get(n.node_id, False)
+        )
+        mat = node_abs_transforms.get(n.node_id, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))
+        all_transformed_pts: List[Tuple[float, float]] = []
+        reported_bevel = False
+        reported_miter_spike = False
+        if stroke_val != "none" and sw_px > 0:
+            half_sw = sw_px / 2.0
+            for sp in geom.get("subpaths", []):
+                segs = sp.get("segments", [])
+                closed_sp = sp.get("closed", False)
+                if segs:
+                    pair_count = len(segs) if closed_sp else max(0, len(segs) - 1)
+                    for i in range(pair_count):
+                        s1 = segs[i]
+                        s2 = segs[(i + 1) % len(segs)]
+                        # Vertex is s1[1] (== s2[0]); incoming direction into vertex = s1[3], outgoing = s2[2]
+                        u_back = (-s1[3][0], -s1[3][1])
+                        u_fwd = (s2[2][0], s2[2][1])
+                        dot = max(-1.0, min(1.0, u_back[0] * u_fwd[0] + u_back[1] * u_fwd[1]))
+                        theta = math.acos(dot)
+                        if theta < math.pi - 1e-3 and linejoin == "miter":
+                            sin_half = math.sin(theta / 2.0)
+                            if sin_half > 1e-6:
+                                miter_ratio = 1.0 / sin_half
+                                if miter_ratio > miter_limit + 1e-6:
+                                    if not reported_bevel:
+                                        reported_bevel = True
+                                        _add("Blocking", 2, "ENG-07", "ACUTE_MITER_SILENT_BEVEL", tlabel,
+                                             n.line, n.column,
+                                             f"Acute {math.degrees(theta):.1f}-deg vertex under stroke-linejoin='miter' exceeds miterlimit={miter_limit:g} (1/sin(theta/2)={miter_ratio:.2f}) and silently truncates to bevel; use round/bevel or adjust miterlimit.")
+                                else:
+                                    # Active miter spike regime
+                                    bx, by = u_back[0] + u_fwd[0], u_back[1] + u_fwd[1]
+                                    blen = math.hypot(bx, by)
+                                    if blen > 1e-9:
+                                        # Bisector outward direction is negative of interior bisector
+                                        obx, oby = -bx / blen, -by / blen
+                                        d_miter = half_sw / sin_half
+                                        vx, vy = s1[1]
+                                        tip_tx, tip_ty = _apply_mat(mat, vx + obx * d_miter, vy + oby * d_miter)
+                                        all_transformed_pts.append((tip_tx, tip_ty))
+                                        if check_vb and active_vb is not None and not reported_miter_spike:
+                                            vx0, vy0, vw, vh = active_vb
+                                            if tip_tx < vx0 - 0.05 or tip_ty < vy0 - 0.05 or tip_tx > vx0 + vw + 0.05 or tip_ty > vy0 + vh + 0.05:
+                                                reported_miter_spike = True
+                                                _add("Blocking", 2, "ENG-07", "MITER_SPIKE_VIEWBOX_OVERHANG", tlabel,
+                                                     n.line, n.column,
+                                                     f"Acute {math.degrees(theta):.1f}-deg miter spike projects outside viewBox bounds.")
+            # Check stroke / square-cap viewBox containment
+            if check_vb and active_vb is not None and not reported_miter_spike:
+                vx0, vy0, vw, vh = active_vb
+                pad = half_sw * math.sqrt(2.0) if (geom.get("open") and linecap == "square") else half_sw
+                for sp in geom.get("subpaths", []):
+                    for px, py in sp.get("points", []):
+                        tx, ty = _apply_mat(mat, px, py)
+                        all_transformed_pts.append((tx, ty))
+                if not all_transformed_pts and geom.get("bbox"):
+                    bx0, by0, bx1, by1 = geom["bbox"]
+                    for px, py in ((bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)):
+                        all_transformed_pts.append(_apply_mat(mat, px, py))
+                if all_transformed_pts:
+                    minx = min(p[0] for p in all_transformed_pts) - pad
+                    miny = min(p[1] for p in all_transformed_pts) - pad
+                    maxx = max(p[0] for p in all_transformed_pts) + pad
+                    maxy = max(p[1] for p in all_transformed_pts) + pad
+                    if minx < vx0 - 0.5 or miny < vy0 - 0.5 or maxx > vx0 + vw + 0.5 or maxy > vy0 + vh + 0.5:
+                        _add("Blocking", 2, "ENG-07", "STROKE_OVERHANG_VIEWBOX", tlabel,
+                             n.line, n.column,
+                             f"Geometry with stroke overhang ([{minx:.2f}, {miny:.2f}, {maxx:.2f}, {maxy:.2f}]) exceeds viewBox [{vx0:g}, {vy0:g}, {vx0+vw:g}, {vy0+vh:g}].")
+        elif check_vb and active_vb is not None and geom.get("bbox"):
+            bx0, by0, bx1, by1 = geom["bbox"]
+            t_corners = [_apply_mat(mat, px, py) for px, py in ((bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1))]
+            minx = min(p[0] for p in t_corners)
+            miny = min(p[1] for p in t_corners)
+            maxx = max(p[0] for p in t_corners)
+            maxy = max(p[1] for p in t_corners)
+            vx0, vy0, vw, vh = active_vb
+            if minx < vx0 - 0.5 or miny < vy0 - 0.5 or maxx > vx0 + vw + 0.5 or maxy > vy0 + vh + 0.5:
+                _add("Major", 2, "ENG-02", "GEOMETRY_EXCEEDS_VIEWBOX", tlabel,
+                     n.line, n.column,
+                     f"Shape bounding box exceeds viewBox [{vx0:g}, {vy0:g}, {vx0+vw:g}, {vy0+vh:g}].")
+
+    # ENG-08: Empty paint servers, color syntax portability, gradient stops & focal bounds
     checks_executed.append("ENG-08")
+    _FORBIDDEN_COLOR_FUNC_RE = re.compile(
+        r"\b(?:rgba|hsla?|oklch|oklab|lab|lch|color|conic-gradient)\s*\(|"
+        r"^#(?:[0-9a-f]{4}|[0-9a-f]{8})$|"
+        r"^rgb\(\s*\d+(?:\.\d+)?%?\s+\d+(?:\.\d+)?%?\s+\d+(?:\.\d+)?%?(?:\s*/\s*[^)]+)?\)$",
+        re.IGNORECASE,
+    )
     for n in parsed.nodes:
-        if n.tag in ("lineargradient", "radialgradient") and not n.children and not n.xlink_href and not n.plain_href:
-            _add("Advisory", 2, "ENG-08", "EMPTY_GRADIENT", n.xml_id or n.raw_tag,
-                 n.line, n.column, f"Gradient <{n.raw_tag}> has no <stop> children and no href inheritance.")
+        tlabel = n.xml_id or n.raw_tag
+        if n.tag in ("lineargradient", "radialgradient"):
+            if not n.children and not n.xlink_href and not n.plain_href:
+                _add("Advisory", 2, "ENG-08", "EMPTY_GRADIENT", tlabel,
+                     n.line, n.column, f"Gradient <{n.raw_tag}> has no <stop> children and no href inheritance.")
+            # Monotonic <stop> offsets + valid stop-color (ENG-09)
+            prev_offset = -1.0
+            for cid in n.children:
+                cn = parsed.nodes[cid]
+                if cn.tag == "stop":
+                    off_raw = cn.local_attrs.get("offset", "0").strip()
+                    parsed_off = _parse_filter_percent_or_fraction(off_raw)
+                    if parsed_off is None or not math.isfinite(parsed_off[0]) or parsed_off[0] < -1e-9 or parsed_off[0] > 1.0 + 1e-9:
+                        _add("Blocking", 2, "ENG-09", "INVALID_GRADIENT_STOP_OFFSET", cn.xml_id or tlabel,
+                             cn.line, cn.column, f"Gradient <stop> offset '{off_raw}' is outside [0, 1].")
+                    else:
+                        if parsed_off[0] + 1e-9 < prev_offset:
+                            _add("Blocking", 2, "ENG-09", "NON_MONOTONIC_GRADIENT_STOP", cn.xml_id or tlabel,
+                                 cn.line, cn.column, f"Gradient <stop> offset '{off_raw}' decreases after previous offset {prev_offset:g}.")
+                        prev_offset = parsed_off[0]
+                    sc_val = _effective_node_props(cn, parsed.css_rules).get("stop-color", "").strip().lower()
+                    if sc_val in ("none", "transparent"):
+                        _add("Blocking", 2, "ENG-08", "INVALID_STOP_COLOR", cn.xml_id or tlabel,
+                             cn.line, cn.column, f"stop-color='{sc_val}' corrupts gradient fades; use explicit #RRGGBB with stop-opacity='0'.")
+            if n.tag == "radialgradient":
+                if baseline == "strict11" and "fr" in n.local_attrs:
+                    _add("Blocking" if is_new else "Major", 2, "ENG-09", "RADIAL_FR_IN_STRICT11", tlabel,
+                         n.line, n.column, "SVG 2 radialGradient attribute 'fr' is unsupported under strict11 baseline.")
+                cx_p = _parse_filter_percent_or_fraction(n.local_attrs.get("cx", "0.5"))
+                cy_p = _parse_filter_percent_or_fraction(n.local_attrs.get("cy", "0.5"))
+                r_p = _parse_filter_percent_or_fraction(n.local_attrs.get("r", "0.5"))
+                fx_p = _parse_filter_percent_or_fraction(n.local_attrs["fx"]) if "fx" in n.local_attrs else None
+                fy_p = _parse_filter_percent_or_fraction(n.local_attrs["fy"]) if "fy" in n.local_attrs else None
+                if cx_p and cy_p and r_p and (fx_p or fy_p):
+                    fx_v = fx_p[0] if fx_p else cx_p[0]
+                    fy_v = fy_p[0] if fy_p else cy_p[0]
+                    if r_p[0] > 0 and ((fx_v - cx_p[0]) ** 2 + (fy_v - cy_p[0]) ** 2 >= r_p[0] ** 2 - 1e-9):
+                        _add("Major", 2, "ENG-09", "RADIAL_FOCAL_OUT_OF_BOUNDS", tlabel,
+                             n.line, n.column, "radialGradient focal point (fx, fy) lies on or outside radius r.")
         elif n.tag == "clippath" and not n.children:
-            _add("Advisory", 2, "ENG-08", "EMPTY_CLIPPATH", n.xml_id or n.raw_tag,
-                 n.line, n.column, f"clipPath '{n.xml_id or n.raw_tag}' has no clipping shapes.")
+            _add("Advisory", 2, "ENG-08", "EMPTY_CLIPPATH", tlabel,
+                 n.line, n.column, f"clipPath '{tlabel}' has no clipping shapes.")
 
-    # ENG-09: Deprecated / malformed path commands
+        if is_new:
+            props_loc = _effective_node_props(n, parsed.css_rules)
+            for cattr in ("fill", "stroke", "stop-color", "flood-color", "lighting-color", "color"):
+                cval = props_loc.get(cattr, "").strip()
+                if not cval:
+                    continue
+                clow = cval.lower()
+                if _FORBIDDEN_COLOR_FUNC_RE.search(clow) or clow == "transparent":
+                    _add("Blocking", 2, "ENG-08", "FORBIDDEN_COLOR_SYNTAX", f"{tlabel}[@{cattr}]",
+                         n.line, n.column, f"Non-portable color syntax '{cval}' in newly authored SVG; use #RGB, #RRGGBB, or rgb(r, g, b) + opacity.")
+                if "var(" in clow and (baseline == "strict11" or embed_context == "standalone"):
+                    _add("Blocking", 2, "ENG-08", "DISALLOWED_CSS_VAR_COLOR", f"{tlabel}[@{cattr}]",
+                         n.line, n.column, f"CSS var() color '{cval}' is forbidden under {baseline}/{embed_context} output rules.")
+                if cattr in ("fill", "stroke") and clow in ("context-stroke", "context-fill"):
+                    _add("Blocking", 2, "ENG-16", "FORBIDDEN_MODERN_CONSTRUCT", f"{tlabel}[@{cattr}]",
+                         n.line, n.column, f"SVG 2 paint keyword '{cval}' is prohibited in portable V1 outputs.")
+
+    # ENG-09: Already covered path syntax + stops above; keep check ID executed
     checks_executed.append("ENG-09")
-    for n in parsed.nodes:
-        if n.tag == "path" and "d" in n.local_attrs:
-            d = n.local_attrs["d"].strip()
-            if not d:
-                _add("Advisory", 2, "ENG-09", "EMPTY_PATH_DATA", n.xml_id or n.raw_tag,
-                     n.line, n.column, "Path element has empty 'd' attribute.")
-            else:
-                _cmds, malformed = tokenize_path_d(d)
-                if malformed:
-                    _add("Blocking", 2, "ENG-09", "MALFORMED_PATH_DATA", n.xml_id or n.raw_tag,
-                         n.line, n.column, "Path 'd' attribute contains malformed syntax or non-finite coordinates.")
 
-    # ENG-10: Minimum stroke width & tiny detail readability check
+    # ENG-10: Minimum stroke width readability + clipPath/mask hygiene
     checks_executed.append("ENG-10")
     if min_size is not None and vb is not None and vb[2] > 0 and vb[3] > 0:
         scale = min(min_size / vb[2], min_size / vb[3])
         for n in parsed.nodes:
             if n.tag in SHAPE_ELEMENTS:
-                props = _effective_node_props(n, parsed.css_rules)
+                props = _inherited_node_props(n, parsed)
                 sw_raw = props.get("stroke-width")
                 stroke_val = props.get("stroke", "none").lower()
                 if sw_raw and stroke_val != "none":
@@ -3301,22 +4098,212 @@ def _run_engineering_checks(
                             _add("Advisory", 2, "ENG-10", "THIN_STROKE_AT_MIN_SIZE", n.xml_id or n.raw_tag,
                                  n.line, n.column,
                                  f"Stroke width {sw_px} renders at {rendered_sw:.2f}px at min_size={min_size}px (<0.75px).")
-
-    # ENG-11: Text/font portability & strict11/p1 warnings
-    checks_executed.append("ENG-11")
     for n in parsed.nodes:
-        if n.tag == "text":
-            props = _effective_node_props(n, parsed.css_rules)
-            ff = props.get("font-family", "")
-            if is_new and profile == "p1":
-                _add("Advisory", 2, "ENG-11", "LIVE_TEXT_IN_ICON_PROFILE", n.xml_id or n.raw_tag,
-                     n.line, n.column, "Live <text> in p1 icon profile may shift across OS fonts; consider outlining.",
-                     risk=True)
-            elif ff and not any(g in ff.lower() for g in ("sans-serif", "serif", "monospace", "system-ui")):
-                _add("Advisory", 2, "ENG-11", "UNFALLBACKED_FONT_FAMILY", n.xml_id or n.raw_tag,
-                     n.line, n.column, f"font-family '{ff}' lacks a generic fallback family.", risk=True)
+        tlabel = n.xml_id or n.raw_tag
+        if n.tag == "clippath":
+            if "fill-rule" in n.local_attrs:
+                _add("Major", 2, "ENG-10", "CLIPPATH_FILL_RULE_IGNORED", tlabel,
+                     n.line, n.column, "<clipPath> ignores 'fill-rule'; use 'clip-rule' on clip child paths.")
+            for cid in n.children:
+                cn = parsed.nodes[cid]
+                if cn.tag == "g" and (baseline == "strict11" or is_new):
+                    _add("Blocking" if baseline == "strict11" else "Major", 2, "ENG-10", "CLIPPATH_CONTAINS_GROUP", tlabel,
+                         cn.line, cn.column, "<clipPath> must not wrap children in <g> (forbidden in SVG 1.1).")
+        elif n.tag == "mask":
+            if (baseline == "strict11" or profile == "p1") and _effective_node_props(n, parsed.css_rules).get("mask-type") == "alpha":
+                _add("Blocking" if is_new else "Major", 2, "ENG-10", "MASK_TYPE_ALPHA_DISALLOWED", tlabel,
+                     n.line, n.column, "mask-type='alpha' requires Modern Static Profiles 2-3.")
 
-    # ENG-12: Editorial / vendor namespaces & transform nesting depth
+    # ENG-11: Filter rules (Profile 1 ban, strict11 feDropShadow, sRGB color-interpolation, >= 3*sigma + offset) & Typography rules (ENG-13)
+    checks_executed.append("ENG-11")
+    filter_nodes: Dict[str, ASTNode] = {}
+    filter_requirements: Dict[str, Tuple[float, float, float, float, float, float, bool]] = {}
+    for n in parsed.nodes:
+        tlabel = n.xml_id or n.raw_tag
+        if n.tag == "filter":
+            if profile == "p1":
+                _add("Blocking", 2, "ENG-11", "FORBIDDEN_FILTER_IN_PROFILE_1", tlabel,
+                     n.line, n.column, "Raster <filter> elements are strictly prohibited in Profile 1 (Portable UI Icon).")
+            max_sx = 0.0
+            max_sy = 0.0
+            dx_pos = 0.0
+            dx_neg = 0.0
+            dy_pos = 0.0
+            dy_neg = 0.0
+            needs_srgb = False
+            stack_f = list(n.children)
+            while stack_f:
+                cn = parsed.nodes[stack_f.pop()]
+                stack_f.extend(cn.children)
+                if cn.tag == "fedropshadow":
+                    needs_srgb = True
+                    if baseline == "strict11":
+                        _add("Blocking" if is_new else "Major", 2, "ENG-11", "FE_DROPSHADOW_IN_STRICT11", cn.xml_id or tlabel,
+                             cn.line, cn.column, "<feDropShadow> is not supported under strict11 baseline.")
+                elif cn.tag in ("feflood", "feblend"):
+                    needs_srgb = True
+                if cn.tag in ("fegaussianblur", "fedropshadow"):
+                    sd_vals = _parse_float_tokens(cn.local_attrs.get("stddeviation", "0"))
+                    if len(sd_vals) == 1:
+                        max_sx = max(max_sx, abs(sd_vals[0]))
+                        max_sy = max(max_sy, abs(sd_vals[0]))
+                    elif len(sd_vals) >= 2:
+                        max_sx = max(max_sx, abs(sd_vals[0]))
+                        max_sy = max(max_sy, abs(sd_vals[1]))
+                if cn.tag in ("feoffset", "fedropshadow"):
+                    dx_v = parse_css_length_px(cn.local_attrs.get("dx", "0")) or 0.0
+                    dy_v = parse_css_length_px(cn.local_attrs.get("dy", "0")) or 0.0
+                    if dx_v >= 0:
+                        dx_pos += dx_v
+                    else:
+                        dx_neg += -dx_v
+                    if dy_v >= 0:
+                        dy_pos += dy_v
+                    else:
+                        dy_neg += -dy_v
+            cif = _effective_node_props(n, parsed.css_rules).get("color-interpolation-filters", "").strip().lower()
+            if needs_srgb and cif != "srgb":
+                _add("Major", 2, "ENG-11", "MISSING_SRGB_COLOR_INTERPOLATION_FILTERS", tlabel,
+                     n.line, n.column, f"Filter '{tlabel}' using feDropShadow/feFlood/feBlend omits color-interpolation-filters='sRGB'.")
+            if n.xml_id:
+                filter_nodes[n.xml_id] = n
+                filter_requirements[n.xml_id] = (max_sx, max_sy, dx_neg, dx_pos, dy_neg, dy_pos, needs_srgb)
+
+    if filter_nodes:
+        for n in parsed.nodes:
+            props = _effective_node_props(n, parsed.css_rules)
+            fval = props.get("filter", "")
+            if not fval:
+                continue
+            geom = node_geometries.get(n.node_id)
+            if not geom or not geom.get("bbox"):
+                continue
+            tx0, ty0, tx1, ty1 = geom["bbox"]
+            tw, th = tx1 - tx0, ty1 - ty0
+            if tw <= 1e-9 or th <= 1e-9:
+                continue
+            for u in extract_css_urls(fval):
+                if not u.startswith("#"):
+                    continue
+                fid = u[1:]
+                fnode = filter_nodes.get(fid)
+                if not fnode:
+                    continue
+                max_sx, max_sy, dx_neg, dx_pos, dy_neg, dy_pos, _ = filter_requirements[fid]
+                if max_sx == 0 and max_sy == 0 and dx_neg == 0 and dx_pos == 0 and dy_neg == 0 and dy_pos == 0:
+                    continue
+                f_units = fnode.local_attrs.get("filterunits", "objectBoundingBox").strip()
+                fx_raw = fnode.local_attrs.get("x", "-10%")
+                fy_raw = fnode.local_attrs.get("y", "-10%")
+                fw_raw = fnode.local_attrs.get("width", "120%")
+                fh_raw = fnode.local_attrs.get("height", "120%")
+                act_margins: Optional[Tuple[float, float, float, float]] = None
+                if f_units == "objectBoundingBox":
+                    fx_p = _parse_filter_percent_or_fraction(fx_raw)
+                    fy_p = _parse_filter_percent_or_fraction(fy_raw)
+                    fw_p = _parse_filter_percent_or_fraction(fw_raw)
+                    fh_p = _parse_filter_percent_or_fraction(fh_raw)
+                    if fx_p and fy_p and fw_p and fh_p:
+                        act_margins = (
+                            -fx_p[0] * tw,
+                            (fx_p[0] + fw_p[0] - 1.0) * tw,
+                            -fy_p[0] * th,
+                            (fy_p[0] + fh_p[0] - 1.0) * th,
+                        )
+                elif f_units == "userSpaceOnUse":
+                    fx_u = parse_css_length_px(fx_raw)
+                    fy_u = parse_css_length_px(fy_raw)
+                    fw_u = parse_css_length_px(fw_raw)
+                    fh_u = parse_css_length_px(fh_raw)
+                    if fx_u is not None and fy_u is not None and fw_u is not None and fh_u is not None:
+                        act_margins = (
+                            tx0 - fx_u,
+                            (fx_u + fw_u) - tx1,
+                            ty0 - fy_u,
+                            (fy_u + fh_u) - ty1,
+                        )
+                if act_margins is not None:
+                    al, ar, at, ab = act_margins
+                    req3 = (3.0 * max_sx + dx_neg, 3.0 * max_sx + dx_pos, 3.0 * max_sy + dy_neg, 3.0 * max_sy + dy_pos)
+                    req2 = (2.0 * max_sx + dx_neg, 2.0 * max_sx + dx_pos, 2.0 * max_sy + dy_neg, 2.0 * max_sy + dy_pos)
+                    if min(al - req2[0], ar - req2[1], at - req2[2], ab - req2[3]) < -1e-6:
+                        _add("Blocking", 2, "ENG-11", "FILTER_REGION_TOO_SMALL", fid,
+                             fnode.line, fnode.column,
+                             f"Filter '{fid}' region margins ({al:.1f}, {ar:.1f}, {at:.1f}, {ab:.1f}) fall below 2*sigma+|offset| on target '{n.xml_id or n.raw_tag}' and clip blur/shadow.")
+                    elif min(al - req3[0], ar - req3[1], at - req3[2], ab - req3[3]) < -1e-6:
+                        _add("Major", 2, "ENG-11", "FILTER_REGION_TIGHT", fid,
+                             fnode.line, fnode.column,
+                             f"Filter '{fid}' region margins fall below 3*sigma+|offset| recommendation ({req3[0]:.1f}, {req3[1]:.1f}, {req3[2]:.1f}, {req3[3]:.1f}).",
+                             risk=True)
+
+    # Collect rects for ENG-13 text container clearance check
+    rect_boxes: List[Tuple[float, float, float, float]] = []
+    for rn in parsed.nodes:
+        if rn.tag == "rect" and not node_in_nonrendered_def.get(rn.node_id, False):
+            rg = node_geometries.get(rn.node_id)
+            if rg and rg.get("bbox"):
+                rect_boxes.append(rg["bbox"])
+
+    for n in parsed.nodes:
+        if n.tag in ("text", "tspan", "textpath"):
+            tlabel = n.xml_id or n.raw_tag
+            if profile == "p1":
+                _add("Blocking" if is_new else "Major", 2, "ENG-13", "LIVE_TEXT_IN_ICON_PROFILE", tlabel,
+                     n.line, n.column, "Live <text>/<tspan>/<textPath> is forbidden in Profile 1 (Portable UI Icon).",
+                     risk=True)
+            props = _inherited_node_props(n, parsed)
+            ff = props.get("font-family", "")
+            if n.tag == "text" and ff and not any(g in ff.lower() for g in ("sans-serif", "serif", "monospace", "system-ui")):
+                _add("Advisory", 2, "ENG-13", "UNFALLBACKED_FONT_FAMILY", tlabel,
+                     n.line, n.column, f"font-family '{ff}' lacks a generic fallback family.", risk=True)
+            # Dominant-baseline + dy collision (ENG-13) on <text> (not multi-line <tspan dy>)
+            if n.tag == "text" and "dominant-baseline" in props and "dy" in n.local_attrs:
+                _add("Major", 2, "ENG-13", "TEXT_BASELINE_DY_COLLISION", tlabel,
+                     n.line, n.column, "Combining dominant-baseline and dy double-shifts vertical label alignment across SVG engines.", risk=True)
+            # Unit-suffixed font-size in new outputs
+            fs_raw = props.get("font-size", "").strip()
+            if is_new and fs_raw and re.search(r"[a-zA-Z%]+$", fs_raw):
+                _add("Major", 2, "ENG-13", "FONT_SIZE_WITH_UNIT", tlabel,
+                     n.line, n.column, f"font-size='{fs_raw}' uses a unit suffix; use unitless viewBox user units.")
+            # Un-trimmed whitespace check
+            xml_space = n.local_attrs.get("space", "").lower()
+            raw_txt = "".join(n.text_parts)
+            if raw_txt and xml_space != "preserve" and (raw_txt[0].isspace() or raw_txt[-1].isspace()):
+                if not any(parsed.nodes[cid].tag in ("tspan", "textpath") for cid in n.children):
+                    _add("Major" if is_new else "Advisory", 2, "ENG-13", "UNTRIMMED_TEXT_WHITESPACE", tlabel,
+                         n.line, n.column, f"<{n.raw_tag}> contains leading/trailing whitespace that shifts text-anchor centering.")
+            if n.tag == "text":
+                if is_new and "text-anchor" not in props:
+                    _add("Major", 2, "ENG-13", "MISSING_TEXT_ANCHOR", tlabel,
+                         n.line, n.column, "Live <text> in newly authored SVG requires explicit text-anchor.")
+                if "textlength" in n.local_attrs:
+                    _add("Major" if is_new else "Advisory", 2, "ENG-13", "DISALLOWED_TEXT_LENGTH", tlabel,
+                         n.line, n.column, "Avoid textLength glyph stretching; resize container or font-size cleanly.")
+                # Geometric text clearance estimation against enclosing rect
+                tx = parse_css_length_px(n.local_attrs.get("x"))
+                ty = parse_css_length_px(n.local_attrs.get("y"))
+                fs_px = parse_css_length_px(fs_raw) if fs_raw else None
+                full_label = "".join(
+                    t for part_owner in [n] + [parsed.nodes[cid] for cid in n.children] for t in part_owner.text_parts
+                ).strip()
+                if tx is not None and ty is not None and fs_px and fs_px > 0 and full_label:
+                    enclosing_boxes = [
+                        (bx0, by0, bx1, by1)
+                        for bx0, by0, bx1, by1 in rect_boxes
+                        if bx0 <= tx <= bx1 and by0 <= ty <= by1 and (bx1 - bx0) > 0 and (by1 - by0) > 0
+                    ]
+                    if enclosing_boxes:
+                        bx0, by0, bx1, by1 = min(enclosing_boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+                        bw, bh = bx1 - bx0, by1 - by0
+                        est_w = len(full_label) * fs_px * 0.58
+                        v_avail = bh - fs_px
+                        if (est_w > bw * 0.85) or (v_avail < 0.25 * bh):
+                            _add("Major", 2, "ENG-13", "TEXT_BOX_CLEARANCE_VIOLATION", tlabel,
+                                 n.line, n.column,
+                                 f"Text '{full_label[:24]}' lacks >=20% horizontal / >=25% vertical clearance inside enclosing box ({bw:.0f}x{bh:.0f}).",
+                                 risk=True)
+
+    # ENG-12: Editorial / vendor namespaces, transform depth & mix-blend-mode ban in new outputs
     checks_executed.append("ENG-12")
     if parsed.editor_namespaces:
         sev = "Blocking" if is_new else "Advisory"
@@ -3327,28 +4314,70 @@ def _run_engineering_checks(
         _add("Blocking", 2, "ENG-12", "EXCESSIVE_TRANSFORM_DEPTH", "<svg>",
              root.line, root.column,
              f"Transform nesting depth ({transform_max_depth}) exceeds ceiling of 2 in newly authored output mode '{mode}'.")
+    if is_new:
+        for n in parsed.nodes:
+            props = _effective_node_props(n, parsed.css_rules)
+            if "mix-blend-mode" in props or "mix-blend-mode" in n.local_attrs:
+                _add("Blocking", 2, "ENG-12", "FORBIDDEN_MIX_BLEND_MODE", n.xml_id or n.raw_tag,
+                     n.line, n.column, "mix-blend-mode is forbidden in newly authored portable V1 outputs.")
 
-    # ENG-13: Inline XML comments / metadata hygiene
+    # ENG-13 / ENG-15 structural cleanliness & comments hygiene
     checks_executed.append("ENG-13")
     if parsed.comments and is_new:
         _add("Advisory", 2, "ENG-13", "XML_COMMENTS_PRESENT", "<svg>",
              parsed.comments[0][1], parsed.comments[0][2],
              f"{len(parsed.comments)} XML comment(s) present in newly authored SVG.")
-
-    # ENG-14: strict11 baseline compatibility checks
-    checks_executed.append("ENG-14")
-    if baseline == "strict11":
+    if is_new:
+        for xml_id, nid in parsed.id_map.items():
+            if not SVG_NCNAME_RE.match(xml_id):
+                dn = parsed.nodes[nid]
+                _add("Blocking", 1, "ENG-15", "INVALID_NCNAME_ID", f"#{xml_id}",
+                     dn.line, dn.column, f"Generated ID '{xml_id}' violates ASCII CSS-safe NCName pattern ^[A-Za-z][A-Za-z0-9_-]*$.")
+        # Dead <defs> & redundant single-child attributeless wrapper <g> (strictly is_new ONLY)
+        referenced_ids: Set[str] = set()
         for n in parsed.nodes:
-            props = _effective_node_props(n, parsed.css_rules)
-            if "mix-blend-mode" in props:
-                _add("Advisory", 2, "ENG-14", "STRICT11_MIX_BLEND_MODE", n.xml_id or n.raw_tag,
+            for ref_type, ref_val, _w, _attr in _node_reference_edges(n, parsed.css_rules, allow_workspace_sprite=False):
+                if ref_type == "fragment":
+                    referenced_ids.add(ref_val)
+            for attr_a in ("aria-labelledby", "aria-describedby"):
+                for tok in n.local_attrs.get(attr_a, "").split():
+                    referenced_ids.add(tok.strip())
+        for n in parsed.nodes:
+            if n.tag == "g" and not n.local_attrs and not n.xml_id and len(n.children) == 1:
+                _add("Major", 2, "ENG-15", "REDUNDANT_WRAPPER_GROUP", "<g>",
+                     n.line, n.column, "Single-child attributeless wrapper <g> should be eliminated in newly authored SVG.")
+            elif n.tag == "defs":
+                for cid in n.children:
+                    cn = parsed.nodes[cid]
+                    if cn.xml_id and cn.xml_id not in referenced_ids and cn.tag != "style" and not (vb_raw is None and cn.tag == "symbol"):
+                        _add("Major", 2, "ENG-15", "DEAD_DEFS_ENTRY", f"#{cn.xml_id}",
+                             cn.line, cn.column, f"Unreferenced <defs> entry '#{cn.xml_id}' in newly authored SVG.")
+
+    # ENG-14 / ENG-16: strict11 / V1 cross-renderer baseline guardrails
+    checks_executed.append("ENG-14")
+    checks_executed.append("ENG-16")
+    for n in parsed.nodes:
+        props = _effective_node_props(n, parsed.css_rules)
+        tlabel = n.xml_id or n.raw_tag
+        if is_new and n.tag == "meshgradient":
+            _add("Blocking", 2, "ENG-16", "FORBIDDEN_MODERN_CONSTRUCT", tlabel,
+                 n.line, n.column, "<meshgradient> is prohibited in portable V1 outputs.")
+        if baseline == "strict11" or (is_new and profile == "p1"):
+            if "mix-blend-mode" in props and not is_new:
+                _add("Advisory", 2, "ENG-14", "STRICT11_MIX_BLEND_MODE", tlabel,
                      n.line, n.column, "mix-blend-mode is not supported in SVG 1.1 renderers.", risk=True)
             if props.get("vector-effect") == "non-scaling-stroke":
-                _add("Advisory", 2, "ENG-14", "STRICT11_VECTOR_EFFECT", n.xml_id or n.raw_tag,
-                     n.line, n.column, "vector-effect='non-scaling-stroke' is an SVG Tiny/2 feature.", risk=True)
+                _add("Blocking" if is_new else "Advisory", 2, "ENG-16", "STRICT11_VECTOR_EFFECT", tlabel,
+                     n.line, n.column, "vector-effect='non-scaling-stroke' is excluded from Profile 1 / strict11.", risk=True)
             if "transform-origin" in n.local_attrs or "transform-origin" in props:
-                _add("Advisory", 2, "ENG-14", "STRICT11_TRANSFORM_ORIGIN", n.xml_id or n.raw_tag,
+                _add("Advisory", 2, "ENG-14", "STRICT11_TRANSFORM_ORIGIN", tlabel,
                      n.line, n.column, "transform-origin CSS property is unreliable in SVG 1.1 renderers.", risk=True)
+            if "paint-order" in props or "paint-order" in n.local_attrs:
+                _add("Blocking" if is_new else "Major", 2, "ENG-16", "STRICT11_PAINT_ORDER", tlabel,
+                     n.line, n.column, "paint-order is excluded from Profile 1 and strict11 outputs.")
+            if n.tag == "marker" and n.local_attrs.get("orient", "").strip().lower() == "auto-start-reverse":
+                _add("Blocking" if is_new else "Major", 2, "ENG-16", "STRICT11_MARKER_ORIENT", tlabel,
+                     n.line, n.column, "orient='auto-start-reverse' is excluded from Profile 1 / strict11 outputs.")
 
     # ENG-15: Accessibility metadata per embed_context
     checks_executed.append("ENG-15")
@@ -3358,6 +4387,11 @@ def _run_engineering_checks(
     aria_hidden = root.local_attrs.get("aria-hidden", "").lower()
     aria_label = root.local_attrs.get("aria-label", "").strip()
     aria_labelledby = root.local_attrs.get("aria-labelledby", "").strip()
+    if aria_labelledby:
+        for lbl_id in aria_labelledby.split():
+            if lbl_id in parsed.id_map and parsed.nodes[parsed.id_map[lbl_id]].tag == "desc":
+                _add("Blocking", 2, "ENG-14", "DESC_IN_ARIA_LABELLEDBY", "<svg>",
+                     root.line, root.column, f"aria-labelledby references <desc id='{lbl_id}'>; use aria-describedby for <desc>.")
 
     if embed_context == "inline-informative":
         if not (has_title or aria_label or aria_labelledby):
@@ -3371,16 +4405,18 @@ def _run_engineering_checks(
             _add("Advisory", 2, "ENG-15", "DECORATIVE_MISSING_ARIA_HIDDEN", "<svg>",
                  root.line, root.column, "inline-decorative SVG should declare aria-hidden='true'.")
     elif embed_context == "inline-schematic":
-        if not (has_title and has_desc):
+        if not (has_title or aria_label or aria_labelledby):
             _add("Advisory", 2, "ENG-15", "SCHEMATIC_A11Y_INCOMPLETE", "<svg>",
-                 root.line, root.column, "inline-schematic SVG should include both <title> and <desc>.")
+                 root.line, root.column, "inline-schematic SVG should include <title> or aria-labelledby.")
+        if role not in ("graphics-document", "img"):
+            _add("Advisory", 2, "ENG-15", "SCHEMATIC_MISSING_GRAPHICS_ROLE", "<svg>",
+                 root.line, root.column, "inline-schematic SVG should declare role='graphics-document'.")
     elif embed_context == "standalone":
         if not has_title:
             _add("Advisory", 2, "ENG-15", "MISSING_TITLE", "<svg>",
                  root.line, root.column, "Standalone SVG lacks a root <title> element.")
 
     # ENG-16: Object-bounding-box / filter / gradient unit sanity
-    checks_executed.append("ENG-16")
     for tag_name, attr_name, default_val in OBB_BINDINGS:
         for n in parsed.nodes:
             if n.tag == tag_name:
@@ -3389,38 +4425,38 @@ def _run_engineering_checks(
                     _add("Blocking", 2, "ENG-16", "INVALID_COORDINATE_UNITS", n.xml_id or n.raw_tag,
                          n.line, n.column, f"Invalid {attr_name}='{val}' on <{n.raw_tag}>.")
 
-    # VIS-03: Zero-size / collapsed bbox on vertical or horizontal lines referencing objectBoundingBox servers
+    # VIS-03: Zero-size / collapsed local bbox across ALL shapes referencing objectBoundingBox servers
     checks_executed.append("VIS-03")
     obb_ids: Set[str] = set()
     for n in parsed.nodes:
-        if n.tag in ("lineargradient", "radialgradient", "filter", "pattern", "mask") and n.xml_id:
+        if n.tag in ("lineargradient", "radialgradient", "filter", "pattern", "mask", "clippath") and n.xml_id:
             if n.tag in ("lineargradient", "radialgradient"):
                 u = n.local_attrs.get("gradientunits", "objectBoundingBox")
             elif n.tag == "filter":
                 u = n.local_attrs.get("filterunits", "objectBoundingBox")
             elif n.tag == "pattern":
                 u = n.local_attrs.get("patternunits", "objectBoundingBox")
-            else:
+            elif n.tag == "mask":
                 u = n.local_attrs.get("maskunits", "objectBoundingBox")
+            else:
+                u = n.local_attrs.get("clippathunits", "userSpaceOnUse")
             if u == "objectBoundingBox":
                 obb_ids.add(n.xml_id)
     if obb_ids:
         for n in parsed.nodes:
-            if n.tag == "line":
-                x1 = parse_css_length_px(n.local_attrs.get("x1", "0"))
-                x2 = parse_css_length_px(n.local_attrs.get("x2", "0"))
-                y1 = parse_css_length_px(n.local_attrs.get("y1", "0"))
-                y2 = parse_css_length_px(n.local_attrs.get("y2", "0"))
-                if x1 is not None and x2 is not None and y1 is not None and y2 is not None:
-                    if x1 == x2 or y1 == y2:
-                        props = _effective_node_props(n, parsed.css_rules)
-                        for p in ("stroke", "fill", "filter"):
+            if n.tag in SHAPE_ELEMENTS:
+                geom = node_geometries.get(n.node_id)
+                if geom and geom.get("bbox"):
+                    bx0, by0, bx1, by1 = geom["bbox"]
+                    if abs(bx1 - bx0) <= 1e-9 or abs(by1 - by0) <= 1e-9:
+                        props = _inherited_node_props(n, parsed)
+                        for p in ("stroke", "fill", "filter", "clip-path", "mask"):
                             val = props.get(p, "")
                             for u in extract_css_urls(val):
                                 if u.startswith("#") and u[1:] in obb_ids:
                                     _add("Blocking", 2, "VIS-03", "OBB_DEGENERATE_TARGET",
                                          n.xml_id or n.raw_tag, n.line, n.column,
-                                         f"Axis-aligned <line> has zero bbox width/height while referencing objectBoundingBox '{u}'.")
+                                         f"<{n.raw_tag}> has zero local bounding-box width/height while referencing objectBoundingBox '{u}' in {p}.")
 
     # VIS-04: Root overflow & clipping risk advisory
     checks_executed.append("VIS-04")
@@ -3472,6 +4508,7 @@ def _run_engineering_checks(
     checks_skipped.append("VIS-02 (cross-browser visual diff requires optional isolated renderer)")
 
 
+
 # ---------------------------------------------------------------------------
 # Public API: audit_svg_bytes / audit_svg_file / outline / diff / batch-check
 # ---------------------------------------------------------------------------
@@ -3480,7 +4517,7 @@ def _compute_verdict_and_exit(
     hazards: Sequence[Dict[str, Any]],
 ) -> Tuple[str, str, int, str]:
     """Return (status, asset_audit_verdict, exit_code, canonical_outcome_state)."""
-    has_blocking_defect = any(f.get("severity") == "Blocking" for f in findings)
+    has_blocking_defect = any(f.get("severity") in ("Blocking", "Major") for f in findings)
     has_hazard = len(hazards) > 0
     if has_blocking_defect and has_hazard:
         return "DEFECTS_AND_HAZARDS", "DEFECTS_AND_HAZARDS", EXIT_FINDINGS, "FAILED_VERIFICATION"
@@ -4329,7 +5366,7 @@ def _aggregate_multi_results(subcommand: str, results: List[Dict[str, Any]]) -> 
     elif any(c == EXIT_FINDINGS for c in codes):
         exit_code = EXIT_FINDINGS
         has_hz = any(r.get("hazards") for r in results)
-        has_def = any(any(f.get("severity") == "Blocking" for f in r.get("findings", [])) for r in results)
+        has_def = any(any(f.get("severity") in ("Blocking", "Major") for f in r.get("findings", [])) for r in results)
         if has_hz and has_def:
             status = "DEFECTS_AND_HAZARDS"
         elif has_hz:

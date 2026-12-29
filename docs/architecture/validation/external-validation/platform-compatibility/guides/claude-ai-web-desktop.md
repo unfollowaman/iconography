@@ -1,7 +1,7 @@
 # Install & Smoke-Test Guide — Claude.ai (Web & Desktop)
 
 ## 1. Required Package or Tier
-- **Package:** Pre-built archive `dist/iconography.zip` (`130,433` B, single top-level `iconography/` root folder, `18` allowlisted files).
+- **Package:** Pre-built archive `dist/iconography.zip` (`144,391` B, single top-level `iconography/` root folder, `18` allowlisted files).
 
 ## 2. Step-by-Step Installation Without GitHub, Git, or npm
 1. Verify Code Execution is enabled under **Settings > Capabilities**.

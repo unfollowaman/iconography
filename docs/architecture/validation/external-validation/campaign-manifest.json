@@ -16,7 +16,7 @@
     "release": "4.19.0-gvisor",
     "arch": "x86_64",
     "python": "3.11.2",
-    "uid": 0,
+    "uid": 1000,
     "unprivileged_user": "appuser (uid=1000, gid=1000)",
     "locale": "en_US.UTF-8",
     "git_dir_present": false
@@ -28,19 +28,19 @@
       "unchanged": true
     },
     "iconography/scripts/README.md": {
-      "bytes": 19043,
-      "sha256": "ebe853f7c2f5f0aacd370c3c2e104325d8fde92c8dfa3131a88fbf82570f2d12",
-      "unchanged": true
+      "bytes": 19724,
+      "sha256": "fdcd6cdbb7d5639349a22d9d42446fff9b1393594fb2eda427a49515775aac26",
+      "unchanged": false
     },
     "iconography/scripts/svg_audit.py": {
-      "bytes": 194140,
-      "sha256": "72405f1016a50c568e8bd13dfb5f8d332d656ea939df2804ad0f62e5313de78c",
-      "unchanged": true
+      "bytes": 251140,
+      "sha256": "98f96ebe43902e62c3117a28c36acab45fea8a51524737a3673e9941be8c0ab7",
+      "unchanged": false
     },
     "iconography/scripts/svg_preview_sanitize.py": {
-      "bytes": 35840,
-      "sha256": "a8be84a8e76ed2f3d2f54d83bfc9e3ddab661783809b527ff29abdd044123569",
-      "unchanged": true
+      "bytes": 36095,
+      "sha256": "d1c5238c8cb7a997501bd0a7e2e1578ea4bf8e32f5bd9d9b4ef0f1d8fe522658",
+      "unchanged": false
     },
     "iconography/scripts/svg_stage.py": {
       "bytes": 69424,
@@ -48,8 +48,8 @@
       "unchanged": true
     },
     "dist/iconography.zip": {
-      "bytes": 130433,
-      "sha256": "cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4"
+      "bytes": 144391,
+      "sha256": "e541e09ea297099759e10bd15017d9b419765649249c2559e1d92edbe107627c"
     },
     "dist/iconography-lite.md": {
       "bytes": 109182,
@@ -60,12 +60,14 @@
     "unittest_command": "python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v",
     "unittest_protected_plus_integration_baseline": 69,
     "unittest_native_os_supplemental": 8,
-    "unittest_total": 77,
-    "unittest_passed": 65,
-    "unittest_skipped": 12,
+    "unittest_engineering_depth_and_eacces": 11,
+    "unittest_total": 88,
+    "unittest_passed": 74,
+    "unittest_skipped": 14,
     "unittest_failed": 0,
     "build_dist_check_only": "STATICALLY_CHECKED",
     "benchmark_harness_validate_suite": "STATICALLY_CHECKED",
+    "benchmark_harness_run_offline_checks": "pass=28, fail=0, blocked=17",
     "golden_fixture_count": 34,
     "supplemental_external_validation_fixtures": 8,
     "case_count": 12,

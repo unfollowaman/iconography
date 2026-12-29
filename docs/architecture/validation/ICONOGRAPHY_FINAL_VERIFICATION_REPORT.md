@@ -12,11 +12,11 @@
 | **Workspace** | `/app/applet` (`.git` absent; not initialized or fabricated) |
 | **OS / Kernel / Arch** | `Linux-4.19.0-gvisor-x86_64-with-glibc2.36` (`x86_64`) |
 | **Python / Expat** | `Python 3.11.2`, `expat_2.5.0` (`python3 -B` enforced; `0` `__pycache__` / `.pyc` / `.DS_Store`) |
-| **Privilege Context** | Container `uid=0`; unprivileged `appuser` (`uid=1000`, `gid=1000`) used for native `EACCES` permission tests |
+| **Privilege Context** | Unprivileged `appuser` (`uid=1000`, `gid=1000`) executing native `0o555` `EACCES` permission tests directly |
 | **SVG Renderers Probed** | `resvg=None`, `rsvg-convert=None`, `inkscape=None`, `chromium=None`, `google-chrome=None`, `firefox=None`, `cairosvg=None`; `/usr/bin/convert` (`ImageMagick 6.9.11-60 Q16`) fails SVG decode (`rc=1`, missing `rsvg-convert`) |
 | **Frozen `SPECIFICATION.md`** | `2d619ac6c31f1ed892b547ff84a8a87de8c2b37041aa83cab770335791d4e359` (`158,636` B) — **`UNCHANGED`** |
-| **Untouched Phase 3A Baseline (`4/4` Remaining Untouched)** | `svg_preview_sanitize.py` (`a8be84a8...`), `svg_stage.py` (`b26d38d6...`), `test_svg_preview_sanitize.py` (`e49fbaf2...`), `test_svg_stage.py` (`1c11be29...`) — **all bit-for-bit intact**; owner-authorized L54 & L211 update applied cleanly to `iconography/scripts/README.md` (`19,043` B, `SHA-256: ebe853f7c2f5f0aacd370c3c2e104325d8fde92c8dfa3131a88fbf82570f2d12`) |
-| **Authorized `F-01`/`F-02` Layer B Files** | `svg_audit.py` (`72405f10...`, `194,140` B), `tests/test_svg_audit.py` (`daf385b2...`, `52,533` B) |
+| **Untouched Phase 3A Baseline** | `svg_stage.py` (`b26d38d6...`, `69,424` B), `test_svg_audit.py`, `test_svg_preview_sanitize.py`, `test_svg_stage.py` — **bit-for-bit intact** |
+| **Layer B Tooling (`ENG-04..16` + P2/P3 Preview)** | `svg_audit.py` (`98f96ebe...`, `251,140` B), `svg_preview_sanitize.py` (`d1c5238c...`, `36,095` B), `iconography/scripts/README.md` (`fdcd6cdb...`, `19,724` B) |
 | **Cleanroom Fixtures (`34 / 34`)** | All `20` `clean/`, `5` `sprites/`, `9` `adversarial/` fixtures matched `tests/fixtures/manifest.json` (`0` drift) |
 
 ---
@@ -25,14 +25,13 @@
 
 | # | Command / Probe | Exit | Observed Result | Classification |
 | :-: | :--- | :---: | :--- | :--- |
-| 1 | `python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v` | `0` | **`Ran 77 tests — OK (skipped=12)`** (`65` passed, `0` failed, `12` native Windows/macOS skips = `69` core/integration baseline [`65` pass, `4` skip] + `8` supplemental OS tests in `tests/test_native_os_validation.py`, `0` warnings) | `Verified in this run` |
-| 2 | AST stdlib & network-import audit (`10` `.py` files) | `0` | `non_stdlib=[]`, `dyn_calls=[]`; only `svg_audit.py` imports `urllib.parse` (`unquote`, `urljoin`); `0` network/socket/eval/exec calls | `Verified in this run` |
-| 3 | `12/12` CLI `--help` + `9/9` JSON `USAGE_ERROR` probes | `0`/`64` | `12/12` `--help` `rc=0` (empty stderr); `9/9` invalid flag `--json` -> `rc=64`, `error_code="USAGE_ERROR"` (empty stderr) | `Verified in this run` |
-| 4 | Unprivileged `appuser` (`uid=1000`) `0o555` `EACCES` & `F-01` CLI probes | `5`/`3` | `svg_stage.py` multi-file `0o555` rollback `rc=5` (`IO_COMMIT_ABORTED`, `rolled_back=1`, `one.svg` exact SHA restored); `svg_preview_sanitize.py` `0o555` `rc=5` (`IO_COMMIT_ABORTED`); `"trailing_space.svg "` `rc=3` (`PATH_VIOLATION`) | `Verified in this run` |
-| 5 | `python3 -B tests/benchmark_harness.py --list`, `--validate-suite`, `--dry-run-plan` | `0` | `34` cleanroom fixtures, `12` cases, `45` subcases, `report_schema_self_test=OK`, `integrated_campaign_started=false` (`45/45` marked `"not-run"` in dry-run plan) | `Verified in this run` |
-| 6 | `python3 -B tools/build_dist.py` (`--check-only`, `--tier 0`, dual isolated rebuilds, `--tier 1..4`) | `0` | Materialized `dist/` + bit-for-bit identical dual `--tier 0` rebuilds (`iconography.zip` `130,433` B / `cefe75fb61...`; `iconography-lite.md` `109,182` B / `0316696ad8...`; `CHECKSUMS.sha256` `168` B / `91de47c1ce...`; `BUILD_MANIFEST.json` `2,597` B / `1f8a787fdf...`); Tiers `1..4` distinct suffixed outputs (`12, 9, 7, 1` files) | `Verified in this run` |
-| 7 | Clean-install ZIP extraction outside repo (`/tmp`) + standalone Layer A/B execution | `0` | `18`-file tree validated; extracted `svg_audit.py` (`check`/`outline`), `svg_preview_sanitize.py` (`sanitize-preview`/`cleanup`), and `svg_stage.py` (`stage-validate`/`commit`/`cleanup-stage`) all passed `rc=0` with `0` `__pycache__` | `Verified in this run` |
-| 8 | `/usr/bin/convert -background none tests/fixtures/clean/bm05_canonical_shield.svg out.png` | `1` | Fails cleanly (`delegate failed 'rsvg-convert'`, `no decode delegate for SVG`); confirms `RENDER = None` | `Verified in this run` |
+| 1 | `python3 -B -W error::SyntaxWarning -m unittest discover -s tests -v` | `0` | **`Ran 88 tests — OK (skipped=14)`** (`74` passed, `0` failed, `14` skips = `12` native Windows/macOS skips + `2` legacy root-only-su skips whose native `appuser` `0o555` `EACCES` checks pass unskipped in `tests/test_engineering_depth_and_eacces.py`, `0` warnings) | `Verified in this run` |
+| 2 | AST stdlib & network-import audit (`11` `.py` files) | `0` | `NON_STDLIB: []`, `PYC_GARBAGE: []`; zero network/socket/eval/exec calls | `Verified in this run` |
+| 3 | Deep static engineering & unprivileged `appuser` `0o555` `EACCES` suite | `0` | `tests/test_engineering_depth_and_eacces.py` (`11/11` pass: `bm06_broken_multi_defect` all 4 defects, `ENG-04..16`, `VIS-03`, P2/P3 preview sanitize, `--run-offline-checks`, `svg_preview_sanitize` `EACCES` `rc=5`, `svg_stage` mid-commit `EACCES` compensating rollback `rc=5`) | `Verified in this run` |
+| 4 | `python3 -B tests/benchmark_harness.py --list`, `--validate-suite`, `--dry-run-plan`, `--run-offline-checks` | `0` | `34` cleanroom fixtures, `12` cases, `45` subcases; `--dry-run-plan` = `45/45` `"not-run"`; `--run-offline-checks` = **`pass: 28, fail: 0, blocked: 17`** | `Verified in this run` |
+| 5 | `python3 -B tools/build_dist.py` (`--check-only`, `--tier 0`, dual isolated rebuilds, `--tier 1..4`) | `0` | Materialized `dist/` + bit-for-bit identical dual `--tier 0` rebuilds (`iconography.zip` `144,391` B / `e541e09ea2...`; `iconography-lite.md` `109,182` B / `0316696ad8...`; `CHECKSUMS.sha256` `168` B / `e568470226...`; `BUILD_MANIFEST.json` `2,597` B / `fe358cf11c...`); Tiers `1..4` distinct suffixed outputs (`12, 9, 7, 1` files) | `Verified in this run` |
+| 6 | Clean-install ZIP extraction outside repo (`/tmp`) + standalone Layer A/B execution | `0` | `18`-file tree validated; extracted `svg_audit.py` (`check`), `svg_preview_sanitize.py` (`sanitize-preview`/`cleanup`), and `svg_stage.py` (`stage-validate`/`commit`/`cleanup-stage`) all passed `rc=0` with `0` `__pycache__` | `Verified in this run` |
+| 7 | `/usr/bin/convert -background none tests/fixtures/clean/bm05_canonical_shield.svg out.png` | `1` | Fails cleanly (`delegate failed 'rsvg-convert'`, `no decode delegate for SVG`); confirms `RENDER = None` | `Verified in this run` |
 
 ---
 
@@ -45,7 +44,7 @@
 | **`F-01`** (Trailing whitespace & reserved-stem path bypass) | Phase 3E | **`CLOSED` (`Verified in this run`)** | Verified `"trailing_space.svg "` & `"CON .svg"` fail closed `rc=3` (`PATH_VIOLATION`, `0` writes) both via `test_f01_trailing_whitespace_reserved_stems_and_staging_fail_closed` and live `appuser` CLI probe. |
 | **`F-02`** (Pure `<symbol>` sprite `ENG-02` & `modern` baseline annotations) | Phase 3E | **`CLOSED` (`Verified in this run`)** | Verified `bm12_symbol_sheet.svg` & `sprites_valid.svg` pass `CLEAN` (`rc=0`), `--profile p1 --baseline auto -> strict11` preserved (`OD-04`), and `BM-07c`/`BM-11c,f` `--baseline modern` pass cleanly. |
 | **`F-03`** (Missing automated live LLM/renderer harness drivers) | Phase 3E | **`BLOCKED / OUT OF SCOPE`** | `tests/benchmark_harness.py` remains intentionally offline/validate-only (`BM-01`..`BM-12` live LLM & external renderer runs remain externally blocked). |
-| **Doc Lag Fix (`iconography/scripts/README.md` L54 & L211)** | Mandate Audit | **`CLOSED` (`Owner-Approved & Verified`)** | Owner-authorized updates applied exclusively to Line 54 (`INCONCLUSIVE` -> `COMPLETED_PARTIAL`) and Line 211 (`59` -> `69` tests: `65` passed, `4` skipped, `0` failed), with zero other lines modified (`SHA-256: ebe853f7...`). |
+| **Layer B `README.md` Sync** | Complete Audit | **`CLOSED` (`Verified in this run`)** | Updated `iconography/scripts/README.md` (`19,724` B, `SHA-256: fdcd6cdb...`) with `ENG-04..16`/`VIS-03`, profile-agnostic `p3`/`modern` preview re-audit, `88`-test suite (`74` pass / `14` skip / `0` fail), and `--run-offline-checks` (`28 pass / 0 fail / 17 blocked`). |
 
 ---
 

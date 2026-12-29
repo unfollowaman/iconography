@@ -17,10 +17,10 @@
 
 | Artifact (`dist/`) | Format & Contents | Exact Bytes | SHA-256 Digest | Build Status |
 | :--- | :--- | :---: | :--- | :---: |
-| **`iconography.zip`** | Canonical skill archive containing single top-level `iconography/` root and exact `18` allowlisted files (`0` `__pycache__`, `0` `.pyc`, `0` symlinks, `0` secrets) | `130,433` | `cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4` | `Verified in this run` |
+| **`iconography.zip`** | Canonical skill archive containing single top-level `iconography/` root and exact `18` allowlisted files (`0` `__pycache__`, `0` `.pyc`, `0` symlinks, `0` secrets) | `144,391` | `e541e09ea297099759e10bd15017d9b419765649249c2559e1d92edbe107627c` | `Verified in this run` |
 | **`iconography-lite.md`** | Tier 0 Full Lite Markdown concatenation (`873` lines, LF UTF-8 without BOM, MIT SPDX header, `<!-- iconography-bundle: profile=tier-0-full; files=13; scripts_included=false; omitted=none -->`, all `13` Layer A files) | `109,182` | `0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275` | `Verified in this run` |
-| **`CHECKSUMS.sha256`** | Standard SHA-256 checksum manifest (`iconography-lite.md` + `iconography.zip`) | `168` | `91de47c1ce52f9453490d1d01646176a48fe7db77473418b181bb7368b1fb092` | `Verified in this run` |
-| **`BUILD_MANIFEST.json`** | Structured JSON build manifest (`iconography.dist_manifest.v1`: sorted `18` ZIP entries, byte/SHA-256 metadata, exact Layer A line counts `784`, `description` chars `328`, lite lines `873`) | `2,597` | `1f8a787fdf2478f23c72fd5fadd8b998d0ca362cd12932d9ada9375272b5204c` | `Verified in this run` |
+| **`CHECKSUMS.sha256`** | Standard SHA-256 checksum manifest (`iconography-lite.md` + `iconography.zip`) | `168` | `e568470226e0ac7f89e0d4ac0f2c2da8a4d931f06808292e35ae331b8558a406` | `Verified in this run` |
+| **`BUILD_MANIFEST.json`** | Structured JSON build manifest (`iconography.dist_manifest.v1`: sorted `18` ZIP entries, byte/SHA-256 metadata, exact Layer A line counts `784`, `description` chars `328`, lite lines `873`) | `2,597` | `fe358cf11ccfc1a672e28fec8f239ba848864c9b37164814078143e4e86d3841` | `Verified in this run` |
 
 ### Non-Silent Suffix Variants (`tools/build_dist.py --tier 1..4`, Built On Demand)
 Verified non-empty and distinct in clean staging builds (`Verified in this run`):
@@ -43,9 +43,9 @@ Verified non-empty and distinct in clean staging builds (`Verified in this run`)
   - `operations/`: `optimize.md` (`26`), `inspect-and-audit.md` (`38`) = `64`
   - `references/`: `visual-analysis.md` (`98`), `design-language.md` (`86`), `svg-engineering.md` (`102`), `typography.md` (`62`), `quality-assurance.md` (`95`) = `443`
 - **Layer B Total Package Scripts (`4` files inside `iconography/scripts/`):**
-  - `README.md` (`19,043` B, `ebe853f7...` — owner-authorized L54 & L211 correction applied)
-  - `svg_audit.py` (`194,140` B, `72405f10...` — `F-01`/`F-02` remediated)
-  - `svg_preview_sanitize.py` (`35,840` B, `a8be84a8...` — untouched Phase 3A protected hash)
+  - `README.md` (`19,724` B, `fdcd6cdb...` — updated with deep `ENG-04..16`/`VIS-03`, profile-agnostic preview re-audit, and 88-test/offline benchmark documentation)
+  - `svg_audit.py` (`251,140` B, `98f96ebe...` — 2D transform engine, arc parameterization, winding/cascade/`ENG-04..16`/`VIS-03` checks, `Major` -> `DEFECTS_FOUND` `exit=2`, plus `F-01`/`F-02` remediated)
+  - `svg_preview_sanitize.py` (`36,095` B, `d1c5238c...` — profile-agnostic `p3`/`modern` preview re-audit)
   - `svg_stage.py` (`69,424` B, `b26d38d6...` — untouched Phase 3A protected hash)
 - **Package License (`1` file):** `iconography/LICENSE.txt` (`1,066` B, MIT `Copyright (c) 2026 Aman Modi`).
 
@@ -81,10 +81,10 @@ Extracted `dist/iconography.zip` into a clean temporary directory outside the re
 
 | Target Environment / Platform | Form | Packaging / Local Check | Live Host Status (`PLAT-01`) |
 | :--- | :--- | :--- | :---: |
-| **Linux `x86_64` (`Python 3.11.2`, `Expat 2.5.0`)** | Folder + ZIP + Lite | `65/65` runnable unittests pass, `appuser` `EACCES` rollback pass, clean ZIP install pass | **Layer B & Packaging Verified Offline** *(Live LLM/renderer `Blocked`)* |
-| **Native Windows (`nt`)** | Folder + ZIP + Lite | Packaging rules compatible | **`Not Tested`** (`2` OS tests skipped on Linux) |
-| **Native macOS (`darwin`)** | Folder + ZIP + Lite | Packaging rules compatible | **`Not Tested`** (`2` OS tests skipped on Linux) |
-| **Claude.ai (Web & Desktop) / Claude API** | `iconography.zip` | Single `iconography/` ZIP root `< 200 MB` verified (`130,433` B) | **`Not Tested`** *(Confirm depth-1 `workflows/` & `operations/` UI validation)* |
+| **Linux `x86_64` (`Python 3.11.2`, `Expat 2.5.0`)** | Folder + ZIP + Lite | `74/74` runnable unittests pass (`88` collected, `0` fail), `appuser` `EACCES` rollback pass, clean ZIP install pass | **Layer B & Packaging Verified Offline** *(Live LLM/renderer `Blocked`)* |
+| **Native Windows (`nt`)** | Folder + ZIP + Lite | Packaging rules compatible | **`Not Tested`** (`6` OS tests skipped on Linux) |
+| **Native macOS (`darwin`)** | Folder + ZIP + Lite | Packaging rules compatible | **`Not Tested`** (`6` OS tests skipped on Linux) |
+| **Claude.ai (Web & Desktop) / Claude API** | `iconography.zip` | Single `iconography/` ZIP root `< 200 MB` verified (`144,391` B) | **`Not Tested`** *(Confirm depth-1 `workflows/` & `operations/` UI validation)* |
 | **Claude Code CLI / IDE** | `iconography/` | `SKILL.md` (`74` lines) + `250`-char front-loaded `description` (`328` chars total) verified | **`Not Tested`** |
 | **OpenAI Codex CLI / IDE** | `iconography/` | Folder layout & optional post-install `PLAT-05` documented | **`Not Tested`** |
 | **ChatGPT Web & Mobile / Claude Mobile** | `iconography-lite.md` | LF UTF-8 single-file `873`-line Markdown bundle verified | **`Not Tested`** |
@@ -107,7 +107,7 @@ Extracted `dist/iconography.zip` into a clean temporary directory outside the re
 - **Layer C (Distribution & Adapters):** Platform installation guides (`PLATFORMS.md`), MIT licensing (`LICENSE`, `iconography/LICENSE.txt`), and bit-for-bit reproducible bundles built via `tools/build_dist.py`.
 
 ### Included Release Assets
-- `iconography.zip` (`130,433` bytes) — Canonical 18-file skill archive (`SHA-256: cefe75fb61b7d66ee2a426c95deddf9c7d663e80bb1fc8c82a025ccda9bac5d4`)
+- `iconography.zip` (`144,391` bytes) — Canonical 18-file skill archive (`SHA-256: e541e09ea297099759e10bd15017d9b419765649249c2559e1d92edbe107627c`)
 - `iconography-lite.md` (`109,182` bytes) — Single-file 13-doc Markdown bundle (`SHA-256: 0316696ad839bd3d497fcdde19b5d3542fb8343cbc17545aa4aaa2b133659275`)
 - `CHECKSUMS.sha256` & `BUILD_MANIFEST.json` — Checksum and manifest verification files
 
@@ -120,7 +120,7 @@ Extracted `dist/iconography.zip` into a clean temporary directory outside the re
 ## 7. Protected Baseline & Validation Cross-Links
 
 - **Frozen `SPECIFICATION.md` SHA-256:** `2d619ac6c31f1ed892b547ff84a8a87de8c2b37041aa83cab770335791d4e359` (`158,636` B — intact).
-- **Untouched Phase 3A Files (`4/4` remaining intact):** `svg_preview_sanitize.py` (`a8be84a8...`), `svg_stage.py` (`b26d38d6...`), `test_svg_preview_sanitize.py` (`e49fbaf2...`), `test_svg_stage.py` (`1c11be29...`); `iconography/scripts/README.md` holds only the owner-approved L54 & L211 edits (`ebe853f7...`).
+- **Untouched Phase 3A Core & Protected Tests:** `svg_stage.py` (`b26d38d6...`), `test_svg_audit.py`, `test_svg_preview_sanitize.py`, `test_svg_stage.py` remain bit-for-bit intact; `svg_audit.py` (`98f96ebe...`), `svg_preview_sanitize.py` (`d1c5238c...`), and `iconography/scripts/README.md` (`fdcd6cdb...`) hold the verified engineering-depth and preview enhancements.
 - **Companion Deliverables:**
   - [`ICONOGRAPHY_COMPLETION_STATUS.md`](./ICONOGRAPHY_COMPLETION_STATUS.md)
   - [`ICONOGRAPHY_REQUIREMENT_TRACEABILITY.md`](./ICONOGRAPHY_REQUIREMENT_TRACEABILITY.md)

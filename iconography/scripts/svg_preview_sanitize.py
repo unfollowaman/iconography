@@ -531,10 +531,14 @@ def sanitize_preview_bytes(
         sanitized_sha = hashlib.sha256(sanitized_bytes).hexdigest()
 
         # Mandatory strict re-audit in mode="audit" BEFORE writing preview to disk
+        # (profile="p3", baseline="modern" ensures valid Profile 2/3 constructs like <text>/<filter>
+        # are not rejected as Profile 1 violations during profile-agnostic preview sanitization)
         re_audit = svg_audit.audit_svg_bytes(
             sanitized_bytes,
             file_label=candidate_preview_path,
             workspace_root=None,
+            profile="p3",
+            baseline="modern",
             mode="audit",
             allow_w3c_doctype_strip=False,
         )
